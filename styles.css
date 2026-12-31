@@ -1,0 +1,56 @@
+:root { --ink: #16201C; --soft: #4C5752; --bg: #F3F4F1; --brand: #0F5C4A; --her: #6D28D9; }
+* { box-sizing: border-box; }
+body { margin: 0 auto; max-width: 480px; padding: 16px 16px 48px; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+h1 { margin: 0; font-size: 22px; }
+h2 { margin: 0; font-size: 16px; }
+p { margin: 0; }
+header p { color: var(--brand); font-weight: 600; font-size: 14px; margin-bottom: 10px; }
+header h2 { font-size: 14px; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 14px; border: 2px solid var(--brand); border-radius: 12px; background: #fff; color: var(--brand); font: 700 15px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+button[aria-pressed="true"], button.primary, button.main { background: var(--brand); color: #fff; }
+button.link { min-height: 40px; padding: 0 4px; border: 0; background: none; text-decoration: underline; }
+button.mic { width: 100%; min-height: 60px; font-size: 19px; }
+body.listening button.mic { background: #B42318; border-color: #B42318; }
+body.listening button.mic::after { content: " · ouvindo…"; }
+button.alert { justify-content: flex-start; text-align: left; border-color: #B42318; background: #FEF3F2; color: #912018; }
+button.alert.warn { border-color: #B93815; background: #FFF6ED; color: #7A2710; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pair.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+nav { display: flex; gap: 4px; margin: 10px 0 14px; padding: 4px; border-radius: 12px; background: #E3E6E1; }
+nav button { flex: 1; min-width: 0; padding: 0 2px; border: 0; background: none; color: var(--ink); font-size: 14px; }
+nav button[aria-pressed="true"] { background: #fff; color: var(--brand); }
+#view { display: flex; flex-direction: column; gap: 14px; }
+#msg { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: #FFF4D6; color: #5C3B00; font-weight: 600; }
+.card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: #fff; }
+.card.confirm, .card.start { border: 2px solid var(--brand); }
+.hero { display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: 18px; background: var(--brand); color: #fff; }
+.hero.bad { background: #912018; }
+.big { font-size: 38px; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+.big.dark { font-size: 28px; }
+.couple { width: 100%; height: auto; border-radius: 18px; background: #E8F1EC; }
+.line { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.line b { white-space: nowrap; }
+.line.total { border-top: 2px solid #E3E6E1; padding-top: 8px; }
+.line.neg b { color: #B42318; }
+.line.her { color: var(--her); }
+.item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #E3E6E1; }
+.item:last-child { border-bottom: 0; padding-bottom: 0; }
+.item.her { padding: 8px; border-radius: 10px; background: #F5F3FF; }
+.actions, .chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.muted { color: var(--soft); font-size: 14px; }
+.chip { padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.chip.late { background: #B42318; color: #fff; }
+.chip.soon { background: #B93815; color: #fff; }
+.chip.near { background: #FDE272; color: #3F2E00; }
+.chip.ok { background: #067647; color: #fff; }
+.chip.done { background: #E4E7E5; color: #3D4742; }
+.chip.info { background: #D1E9FF; color: #0B3A66; }
+.month { display: flex; flex-direction: column; gap: 4px; }
+.month .line span { text-transform: none; }
+.bar { height: 10px; border-radius: 99px; background: #E3E6E1; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--brand); }
+form { display: flex; flex-direction: column; gap: 10px; }
+label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: 14px; }
+label.check { flex-direction: row; align-items: center; min-height: 44px; gap: 10px; }
+label.check input { width: 22px; height: 22px; }
+input, select, textarea { width: 100%; min-height: 46px; padding: 8px 12px; border: 2px solid #8A948E; border-radius: 10px; background: #fff; color: var(--ink); font: 17px system-ui, sans-serif; }
