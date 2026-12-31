@@ -566,7 +566,7 @@ const ACTS = {
   new: (d) => { reset(); ui.tab = 'lancar'; ui.draft = { kind: d.kind, cat: 'Outros', who: person, desc: '', name: '' }; show(); },
   cancel: () => { reset(); show(); },
   edit: (d) => openEdit({ type: d.type, id: d.id, kind: d.kind }),
-  'undo-last': () => { const data = JSON.parse(ui.undo); S.save(data); state = data; syncSoon(); say('Desfeito.'); },
+  'undo-last': () => { if (!ui.undo) return say('Não dá mais para desfazer: chegaram dados do outro celular.'); const data = JSON.parse(ui.undo); S.save(data); state = data; syncSoon(); say('Desfeito.'); },
   sync: () => { say('Atualizando...'); sync().then(() => say(ui.sync)); },
   logout: () => { if (!confirm('Sair? Os lançamentos continuam neste celular.')) return; R.signOut(); ui.sync = ''; say('Você saiu.'); },
   settle: (d) => change((st) => { A.settle(st, d.kind, d.id, today(), who()); }, d.kind === 'receipt' ? 'Recebimento anotado.' : 'Conta marcada como paga.'),

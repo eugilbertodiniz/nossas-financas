@@ -40,7 +40,7 @@ export function changes(st, shadow, role) {
     } else if (shadow[r.id]?.c !== canon(r.data)) changed.push(r);
   }
   for (const [id, old] of Object.entries(shadow)) {
-    if (old && !now.has(id) && can(role, old.scope)) changed.push({ id, kind: old.kind, scope: old.scope, data: null, deleted: true });
+    if (old && !now.has(id) && can(role, old.scope)) changed.push({ id, kind: old.kind, scope: old.scope, data: JSON.parse(old.c), deleted: true }); // guarda o conteúdo, para recuperar um engano
   }
   return { fresh, changed };
 }
