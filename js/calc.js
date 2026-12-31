@@ -1,6 +1,6 @@
 // Regras de negócio do app. Sem tela e sem armazenamento, para poder testar.
+import { classify } from './cats.js';
 
-export const CATS = ['Mercado', 'Combustível', 'Farmácia', 'Alimentação fora', 'Moradia', 'Transporte', 'Saúde', 'Lazer', 'Outros'];
 export const ESSENTIAL = ['Mercado', 'Combustível'];
 
 // ---------- datas (sempre texto AAAA-MM-DD) ----------
@@ -150,13 +150,42 @@ export function forecast(st, scope, today) {
 }
 
 // ---------- gráficos ----------
-/** Gastos do mês por categoria, do maior para o menor. */
-export function byCategory(st, scope, ym) {
-  const map = {};
-  st.entries.filter((e) => e.scope === scope && e.type === 'gasto' && monthOf(e.date) === ym)
-    .forEach((e) => { map[e.cat] = round((map[e.cat] || 0) + e.value); });
-  return Object.entries(map).map(([cat, value]) => ({ cat, value })).sort((a, b) => b.value - a.value);
+/** Categoria de um gasto. Lançamentos antigos ou sem categoria são lidos pela descrição. */
+export function kindOfEntry(e, scope = e.scope) {
+  const guess = classify(e.desc || '', scope);
+  const cat = e.cat || guess.cat;
+  return { cat, sub: e.sub || (guess.cat === cat ? guess.sub : 'Outros') };
 }
+
+const bigger = (a, b) => b.value - a.value;
+/** Soma por nome, do maior para o menor. */
+const groupBy = (list, name) => {
+  const map = new Map();
+  list.forEach((x) => { const k = name(x); map.set(k, round((map.get(k) || 0) + x.value)); });
+  return [...map].map(([label, value]) => ({ label, value })).sort(bigger);
+};
+
+/**
+ * DRE simples de um mês, pelo dinheiro que entrou e saiu (cartão conta no mês da compra).
+ * Fora das despesas: pagamento de fatura, ajuste de saldo, retirada para casa e dinheiro de metas.
+ */
+export function dre(st, scope, ym) {
+  const list = st.entries.filter((e) => e.scope === scope && monthOf(e.date) === ym);
+  const earned = list.filter((e) => e.type === 'entrada' || e.type === 'recebimento');
+  const spent = list.filter((e) => e.type === 'gasto' || (e.type === 'pagamento' && !e.pair))
+    .map((e) => ({ value: e.value, ...kindOfEntry(e, scope) }));
+  const groups = groupBy(spent, (x) => x.cat).map((g) => ({ ...g, subs: groupBy(spent.filter((x) => x.cat === g.label), (x) => x.sub) }));
+  const income = sum(earned);
+  const out = sum(spent);
+  const withdrawn = sum(list.filter((e) => e.type === 'pagamento' && e.pair));
+  const saved = sum(list.filter((e) => e.type === 'aporte'));
+  return {
+    ym, income, incomeLines: groupBy(earned, (e) => e.desc.replace(/ \(\d+\/\d+\)$/, '')),
+    out, groups, result: round(income - out), withdrawn, saved, left: round(income - out - withdrawn - saved)
+  };
+}
+
+export const byCategory = (st, scope, ym) => dre(st, scope, ym).groups.map((g) => ({ cat: g.label, value: g.value }));
 
 /**
  * O que entrou e o que foi gasto nos últimos n meses. Compra no cartão conta no mês da compra,

@@ -1,5 +1,6 @@
 // Entende frases simples em português, sem inteligência artificial paga.
 import { addDays, addMonths, dayInMonth, daysBetween, daysInMonth, monthOf, toNumber } from './calc.js';
+import { classify } from './cats.js';
 
 export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -60,16 +61,6 @@ function findDate(s, today, future) {
   return { date: null, rest: s };
 }
 
-const CAT_WORDS = [
-  ['Mercado', /mercado|supermercado|feira|padaria|acougue|hortifruti/],
-  ['Combustível', /combustivel|gasolina|\bposto\b|etanol|alcool|diesel|abasteci/],
-  ['Farmácia', /farmacia|remedio/],
-  ['Alimentação fora', /restaurante|lanche|pizza|ifood|almoco|jantar|cafe/],
-  ['Moradia', /aluguel|condominio|\bluz\b|\bagua\b|internet|\bgas\b/],
-  ['Transporte', /uber|onibus|estacionamento|pedagio|oficina|\b99\b/],
-  ['Saúde', /medico|consulta|exame|dentista/],
-  ['Lazer', /cinema|passeio|viagem|presente|show/]
-];
 const NAMES = [['agua', 'Conta de água'], ['luz', 'Conta de luz'], ['internet', 'Internet'], ['aluguel', 'Aluguel'], ['condominio', 'Condomínio'], ['telefone', 'Telefone'], ['celular', 'Celular'], ['escola', 'Escola'], ['contador', 'Contador'], ['imposto', 'Imposto']];
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -86,7 +77,7 @@ function incomeName(s) {
   return c ? cap(c[1]) : 'Recebimento';
 }
 
-export function parse(raw, today) {
+export function parse(raw, today, scope = 'casa') {
   let s = expandThousands(spelled(plain(raw))).trim();
   if (/^(como|onde|o que|por que|para que|posso|da para|consigo|ajuda|me ajud|me explic|explic|quero saber)/.test(s) || s.endsWith('?')) return { kind: 'help', text: s };
   if (/\b(apag(ar|a|ue)|exclu(ir|i|a)|cancel(ar|a|e)|desfaz(er)?|desfaca|remov(er|e|a)|corrig(ir|e)|corrija|errei)\b/.test(s)) {
@@ -122,27 +113,26 @@ export function parse(raw, today) {
   if (future) {
     if (!found.date) return { error: isReceive ? 'Diga o dia. Exemplo: "vamos receber 2 mil dia 20 de janeiro".' : 'Diga o dia. Exemplo: "vence dia 22 de janeiro".' };
     if (!hasValue) return { error: 'Diga também o valor. Exemplo: "112 reais".' };
-    let name;
-    if (isReceive) name = incomeName(s);
-    else {
+    const out = { kind: isReceive ? 'receipt' : 'bill', name: isReceive ? incomeName(s) : '', value, date: found.date, parcels, repeat: /todo mes|mensal/.test(s) };
+    if (!isReceive) {
+      const { cat, sub } = classify(found.rest, scope);
       const hit = NAMES.find(([k]) => new RegExp('\\b' + k + '\\b').test(s));
-      name = hit ? hit[1] : 'Conta';
+      Object.assign(out, { cat, sub, name: hit ? hit[1] : sub !== 'Outros' ? sub : 'Conta' });
     }
-    return { kind: isReceive ? 'receipt' : 'bill', name, value, date: found.date, parcels, repeat: /todo mes|mensal/.test(s) };
+    return out;
   }
 
   const date = found.date || today;
   // "Paguei a conta de luz" e "recebi do cliente": o app procura o item em aberto.
   if (received) return { kind: 'received', name: incomeName(s), value: hasValue ? value : null, date, text: s };
   const paid = /\bpaguei\b/.test(s);
-  const hit = CAT_WORDS.find(([, re]) => re.test(s));
   if (!hasValue) {
     if (paid) return { kind: 'paid', value: null, date, text: s };
     return { error: 'Não entendi o valor. Diga um valor só. Exemplo: "gastei 85 reais no mercado".' };
   }
   return {
     kind: 'expense', value, date, parcels, paid, text: s,
-    cat: hit ? hit[0] : 'Outros',
+    ...classify(found.rest, scope),
     card: /cartao|no credito/.test(s) || parcels > 1
   };
 }

@@ -1,13 +1,16 @@
 // Tudo o que muda os dados. Cada função altera o estado recebido.
 import { addDays, addMonths, dayInMonth, invoiceDue, monthOf, balance, round, uid } from './calc.js';
 
-export function addExpense(st, { scope, value, desc, cat, date, who, card, parcels = 1 }) {
+/** Categoria e subcategoria, só quando existem: campo vazio não é gravado. */
+const kindOf = ({ cat, sub }) => (cat ? { cat, sub: sub || 'Outros' } : {});
+
+export function addExpense(st, { scope, value, desc, cat, sub, date, who, card, parcels = 1 }) {
   const n = card ? Math.max(1, Math.min(48, Math.trunc(parcels) || 1)) : 1;
   const group = uid();
   const cents = Math.round(value * 100);
   for (let i = 0; i < n; i++) {
     const part = (Math.floor(cents / n) + (i < cents % n ? 1 : 0)) / 100;
-    const e = { id: uid(), group, scope, type: 'gasto', value: part, desc: n > 1 ? `${desc} (${i + 1}/${n})` : desc, cat, date, who, card: !!card };
+    const e = { id: uid(), group, scope, type: 'gasto', value: part, desc: n > 1 ? `${desc} (${i + 1}/${n})` : desc, ...kindOf({ cat, sub }), date, who, card: !!card };
     if (card) { const c = st.settings[scope]; e.invoice = invoiceDue(date, c.closing, c.due, i); e.paid = false; }
     st.entries.push(e);
   }
@@ -21,12 +24,13 @@ export function addIncome(st, { scope, value, desc, date, who }) {
 const listOf = (st, kind) => (kind === 'receipt' ? st.receipts : st.bills);
 
 /** repeat: todo mês sem fim. parcels: número fixo de parcelas mensais. */
-export function addDue(st, kind, { scope, name, value, due, repeat, parcels = 1 }, today) {
+export function addDue(st, kind, { scope, name, value, due, repeat, parcels = 1, cat, sub }, today) {
   const list = listOf(st, kind);
+  const tag = kindOf({ cat, sub });
   if (repeat) {
-    const s = { id: uid(), kind, scope, name, value, day: Number(due.slice(8, 10)), generatedUntil: monthOf(due) };
+    const s = { id: uid(), kind, scope, name, value, ...tag, day: Number(due.slice(8, 10)), generatedUntil: monthOf(due) };
     st.series.push(s);
-    list.push({ id: uid(), seriesId: s.id, scope, name, value, due, paidOn: null });
+    list.push({ id: uid(), seriesId: s.id, scope, name, value, ...tag, due, paidOn: null });
     materialize(st, today);
     return;
   }
@@ -34,7 +38,7 @@ export function addDue(st, kind, { scope, name, value, due, repeat, parcels = 1 
   const group = uid();
   for (let i = 0; i < n; i++) {
     const d = i === 0 ? due : dayInMonth(addMonths(monthOf(due), i), Number(due.slice(8, 10)));
-    list.push({ id: uid(), group, scope, name: n > 1 ? `${name} (${i + 1}/${n})` : name, value, due: d, paidOn: null });
+    list.push({ id: uid(), group, scope, name: n > 1 ? `${name} (${i + 1}/${n})` : name, value, ...tag, due: d, paidOn: null });
   }
 }
 
@@ -46,7 +50,7 @@ export function materialize(st, today) {
     while (s.generatedUntil < limit) {
       s.generatedUntil = addMonths(s.generatedUntil, 1);
       // Identificação fixa por mês: os dois celulares criam a mesma conta, e não duas.
-      listOf(st, s.kind).push({ id: `${s.id}-${s.generatedUntil}`, seriesId: s.id, scope: s.scope, name: s.name, value: s.value, due: dayInMonth(s.generatedUntil, s.day), paidOn: null });
+      listOf(st, s.kind).push({ id: `${s.id}-${s.generatedUntil}`, seriesId: s.id, scope: s.scope, name: s.name, value: s.value, ...kindOf(s), due: dayInMonth(s.generatedUntil, s.day), paidOn: null });
       changed = true;
     }
   });
@@ -66,7 +70,7 @@ export function settle(st, kind, id, date, who) {
   const item = listOf(st, kind).find((x) => x.id === id);
   if (!item || item.paidOn) return false;
   item.paidOn = date;
-  st.entries.push({ id: uid(), scope: item.scope, type: kind === 'receipt' ? 'recebimento' : 'pagamento', value: item.value, desc: item.name, date, who, refId: item.id });
+  st.entries.push({ id: uid(), scope: item.scope, type: kind === 'receipt' ? 'recebimento' : 'pagamento', value: item.value, desc: item.name, ...kindOf(item), date, who, refId: item.id });
   return true;
 }
 
@@ -136,19 +140,20 @@ export function editMovement(st, id, { value, date }) {
 }
 
 /** following: aplica nome, valor e dia também aos próximos meses em aberto. */
-export function editDue(st, kind, id, { name, value, due }, following) {
+export function editDue(st, kind, id, { name, value, due, cat, sub }, following) {
+  const tag = kindOf({ cat, sub });
   const list = listOf(st, kind);
   const item = list.find((x) => x.id === id);
   if (!item) return;
   const before = item.due;
-  Object.assign(item, { name, value, due });
-  st.entries.filter((e) => e.refId === id).forEach((e) => { e.value = value; e.desc = name; });
+  Object.assign(item, { name, value, due }, tag);
+  st.entries.filter((e) => e.refId === id).forEach((e) => { Object.assign(e, { value, desc: name }, tag); });
   const series = following && st.series.find((s) => s.id === item.seriesId);
   if (!series) return;
   const day = Number(due.slice(8, 10));
-  Object.assign(series, { name, value, day });
+  Object.assign(series, { name, value, day }, tag);
   list.filter((x) => x.seriesId === series.id && x !== item && !x.paidOn && x.due > before)
-    .forEach((x) => Object.assign(x, { name, value, due: dayInMonth(monthOf(x.due), day) }));
+    .forEach((x) => Object.assign(x, { name, value, due: dayInMonth(monthOf(x.due), day) }, tag));
 }
 
 export function removeDue(st, kind, id) {

@@ -33,6 +33,11 @@ nav button[aria-pressed="true"] { background: #fff; color: var(--brand); }
 .line.total { border-top: 2px solid #E3E6E1; padding-top: 8px; }
 .line.neg b { color: #B42318; }
 .line.her { color: var(--her); }
+button:disabled { opacity: .4; cursor: default; }
+.dre .line.group { font-weight: 700; padding-left: 10px; }
+.dre .line.sub { color: var(--soft); font-size: 14px; padding-left: 22px; }
+.dre .line.sub b { font-weight: 500; }
+.dre small { color: var(--soft); font-weight: 500; }
 .item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid #E3E6E1; }
 .item:last-child { border-bottom: 0; padding-bottom: 0; }
 .item.her { padding: 8px; border-radius: 10px; background: #F5F3FF; }

@@ -2,6 +2,7 @@ import * as C from './calc.js';
 import * as A from './actions.js';
 import * as S from './store.js';
 import { parse, matchItem, plain } from './parse.js';
+import { TREE } from './cats.js';
 import { TOPICS, searchHelp } from './help.js';
 import * as R from './remote.js';
 import { syncOnce } from './sync.js';
@@ -12,7 +13,7 @@ const today = () => C.todayISO();
 
 let state;
 let person = S.me();
-const ui = { scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '', sync: '' };
+const ui = { dreMonth: 0, scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '', sync: '' };
 
 const company = () => state.settings.company || 'Empresa';
 const scopes = () => ({ casa: 'Casa', mag: company() });
@@ -278,11 +279,17 @@ function viewAdd() {
 const latest = () => state.entries.filter((e) => e.scope === ui.scope).reverse().sort((a, b) => b.date.localeCompare(a.date));
 
 const IN = ['entrada', 'recebimento'];
+/** "Moradia › Internet · " para gastos e contas pagas. */
+function kindLabel(e) {
+  if (e.type !== 'gasto' && !(e.type === 'pagamento' && !e.pair)) return '';
+  const { cat, sub } = C.kindOfEntry(e);
+  return `${esc(cat)}${sub !== 'Outros' && sub !== cat ? ` › ${esc(sub)}` : ''} · `;
+}
 function entryRow(e) {
   const sign = e.type === 'ajuste' ? (e.value >= 0 ? '+ ' : '− ') : IN.includes(e.type) ? '+ ' : '− ';
   return `<div class="item ${e.who === state.settings.people[1] ? 'her' : ''}">
     ${line(esc(e.desc), sign + C.brl(Math.abs(e.value)))}
-    <div class="muted">${C.dm(e.date)}${e.card ? ' · cartão' : ''} · ${esc(e.who)}</div>
+    <div class="muted">${kindLabel(e)}${C.dm(e.date)}${e.card ? ' · cartão' : ''} · ${esc(e.who)}</div>
     ${readOnly() ? '' : `<div class="actions">${btn('edit', 'Corrigir ou excluir', `data-type="entry" data-id="${e.id}"`)}</div>`}</div>`;
 }
 
@@ -335,7 +342,7 @@ function viewCharts() {
     { label: casa ? 'Mercado e combustível' : 'Despesas variáveis', value: a.essentials }, { label: 'Reserva', value: a.reserve },
     ...(casa ? [{ label: 'Metas', value: a.goals }] : []), { label: 'Livre para gastar', value: Math.max(0, a.total) }
   ].filter((r) => r.value > 0);
-  let html = card(`Para onde vai o dinheiro até ${C.dm(a.end)}`, (plan.length ? bars(plan, top(plan)) : empty('Informe o saldo e lance as contas para ver o gráfico.'))
+  let html = dreCard() + card(`Para onde vai o dinheiro até ${C.dm(a.end)}`, (plan.length ? bars(plan, top(plan)) : empty('Informe o saldo e lance as contas para ver o gráfico.'))
     + (a.total < 0 ? `<p class="neg"><b>Faltam ${C.brl(-a.total)} para cobrir tudo isso.</b></p>` : ''));
 
   const cats = C.byCategory(state, ui.scope, ym).map((x) => ({ label: x.cat, value: x.value }));
@@ -356,6 +363,37 @@ function viewCharts() {
     html += card('Nossas metas', goals.length ? bars(goals, 100) : empty('Criem a primeira meta na aba Metas.'));
   }
   return html;
+}
+
+/** DRE do mês escolhido: o que entrou, o que saiu por categoria e o que sobrou. */
+function dreCard() {
+  const casa = ui.scope === 'casa';
+  const ym = C.addMonths(C.monthOf(today()), ui.dreMonth);
+  const d = C.dre(state, ui.scope, ym);
+  const pct = (v) => (d.income ? ` <small>${Math.round(v / d.income * 100)}%</small>` : '');
+  const row = (label, v, cls = '', share = false) => `<div class="line ${cls}"><span>${label}${share ? pct(v) : ''}</span><b>${C.brl(v)}</b></div>`;
+  // Na empresa, imposto sai antes das outras despesas.
+  const taxes = casa ? [] : d.groups.filter((g) => g.label === 'Impostos');
+  const costs = d.groups.filter((g) => !taxes.includes(g));
+  const taxTotal = C.round(taxes.reduce((t, g) => t + g.value, 0));
+  const detail = (groups) => groups.map((g) => row(esc(g.label), g.value, 'group', true)
+    + g.subs.map((x) => row(esc(x.label), x.value, 'sub')).join('')).join('');
+
+  let body = `<div class="pair">${btn('dre-month', '‹ Mês anterior', 'data-step="-1"')}${btn('dre-month', 'Mês seguinte ›', `data-step="1"${ui.dreMonth >= 0 ? ' disabled' : ''}`)}</div>`;
+  if (!d.income && !d.out && !d.withdrawn && !d.saved) {
+    body += empty('Nada lançado neste mês.');
+  } else {
+    body += row(casa ? 'Entrou' : 'Receita', d.income, 'total') + d.incomeLines.map((x) => row(esc(x.label), x.value, 'sub')).join('');
+    if (!casa) body += row('− Impostos', taxTotal, 'total', true) + taxes.map((g) => g.subs.map((x) => row(esc(x.label), x.value, 'sub')).join('')).join('')
+      + row('= Receita líquida', C.round(d.income - taxTotal), 'total');
+    body += row(casa ? '− Gastos' : '− Despesas', C.round(d.out - taxTotal), 'total', true) + detail(costs);
+    body += row(casa ? (d.result < 0 ? '= Faltou' : '= Sobrou') : (d.result < 0 ? '= Prejuízo' : '= Lucro'), d.result, `total ${d.result < 0 ? 'neg' : ''}`, true);
+    if (d.withdrawn) body += row('− Retirada para casa', d.withdrawn);
+    if (d.saved) body += row('− Guardado nas metas', d.saved);
+    if (d.withdrawn || d.saved) body += row(casa ? '= Livre' : '= Ficou na empresa', d.left, `total ${d.left < 0 ? 'neg' : ''}`);
+  }
+  body += empty('Conta o dinheiro que entrou e saiu. Compra no cartão vale no mês da compra. As porcentagens são sobre o que entrou.');
+  return card(`DRE · ${C.monthName(ym)} de ${ym.slice(0, 4)}`, body, 'dre');
 }
 
 // ---------- corrigir e excluir ----------
@@ -384,6 +422,7 @@ function viewEdit() {
     return editCard(kind === 'receipt' ? 'Corrigir valor a receber' : 'Corrigir conta', input('Nome', 'name', item.name, 'required maxlength="60"')
       + input('Valor', 'value', money(item.value), 'required inputmode="decimal"')
       + input('Data', 'date', item.due, 'required type="date"')
+      + (kind === 'bill' ? catFields(C.kindOfEntry({ desc: item.name, cat: item.cat, sub: item.sub }, ui.scope).cat, C.kindOfEntry({ desc: item.name, cat: item.cat, sub: item.sub }, ui.scope).sub) : '')
       + (series ? '<label class="check"><input type="checkbox" name="following"> Mudar também os próximos meses</label>' : ''),
       btn('remove', 'Excluir só este', '', 'danger') + (series ? btn('remove', 'Excluir este e os próximos meses', 'data-series="1"', 'danger') : ''));
   }
@@ -396,13 +435,24 @@ function viewEdit() {
     const parcels = A.purchaseParcels(state, e);
     return editCard('Corrigir gasto', input(parcels > 1 ? 'Valor total da compra' : 'Valor', 'value', money(A.purchaseTotal(state, e)), 'required inputmode="decimal"')
       + input('Descrição', 'desc', e.desc.replace(/ \(\d+\/\d+\)$/, ''), 'maxlength="60"')
-      + `<label>Categoria<select name="cat">${C.CATS.map((c) => `<option ${c === e.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`
+      + catFields(C.kindOfEntry(e).cat, C.kindOfEntry(e).sub)
       + input('Data', 'date', e.date, 'required type="date"')
       + (ui.scope === 'casa' ? `<label>Quem<select name="who">${state.settings.people.map((p) => `<option ${p === e.who ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '')
       + `<label class="check"><input type="checkbox" name="card" ${e.card ? 'checked' : ''}> Foi no cartão de crédito</label>`
       + input('Parcelas no cartão', 'parcels', parcels, 'type="number" min="1" max="48"'), remove);
   }
   return editCard('Corrigir lançamento', `<p>${esc(e.desc)}</p>` + input('Valor', 'value', money(e.value), 'required inputmode="decimal"') + input('Data', 'date', e.date, 'required type="date"'), remove);
+}
+
+const options = (list, chosen) => list.map((x) => `<option ${x === chosen ? 'selected' : ''}>${esc(x)}</option>`).join('');
+/** Categoria e subcategoria. Um valor antigo que não está na lista continua aparecendo. */
+function catFields(cat = 'Outros', sub = 'Outros') {
+  const tree = TREE[ui.scope];
+  const cats = tree[cat] ? Object.keys(tree) : [...Object.keys(tree), cat];
+  const list = tree[cat] || ['Outros'];
+  const subs = list.includes(sub) ? list : [...list, sub];
+  return `<label>Categoria<select name="cat">${options(cats, cat)}</select></label>
+    <label>Subcategoria<select name="sub">${options(subs, sub)}</select></label>`;
 }
 
 function goalDraft(d) {
@@ -436,13 +486,14 @@ function draftForm() {
   let fields = field('Valor', `<input name="value" inputmode="decimal" required value="${value}">`);
   if (d.kind === 'expense') {
     fields += field('Descrição', `<input name="desc" maxlength="60" value="${esc(d.desc)}" placeholder="Opcional">`)
-      + field('Categoria', `<select name="cat">${C.CATS.map((c) => `<option ${c === d.cat ? 'selected' : ''}>${c}</option>`).join('')}</select>`)
+      + catFields(d.cat, d.sub)
       + field('Data', `<input type="date" name="date" required value="${d.date || today()}">`)
       + (ui.scope === 'casa' ? field('Quem', `<select name="who">${state.settings.people.map((p, i) => `<option value="${i}" ${i === d.who ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`) : '')
       + `<label class="check"><input type="checkbox" name="card" ${d.card ? 'checked' : ''}> Foi no cartão de crédito</label>`
       + field('Parcelas no cartão', `<input type="number" name="parcels" min="1" max="48" value="${d.parcels || 1}">`);
   } else {
     fields += field('Nome', `<input name="name" required maxlength="60" value="${esc(d.name)}">`)
+      + (d.kind === 'bill' ? catFields(d.cat, d.sub) : '')
       + field(d.kind === 'bill' ? 'Vencimento' : 'Data prevista', `<input type="date" name="date" required value="${d.date || ''}">`)
       + `<label class="check"><input type="checkbox" name="repeat" ${d.repeat ? 'checked' : ''}> Repete todo mês</label>`
       + field('Ou quantas parcelas', `<input type="number" name="parcels" min="1" max="48" value="${d.parcels || 1}">`);
@@ -522,7 +573,7 @@ function findToFix(r) {
 
 function understand(text) {
   if (!text.trim()) return say('Escreva ou fale uma frase.');
-  const r = parse(text, today());
+  const r = parse(text, today(), ui.scope);
   if (r.kind === 'help' || (ui.tab === 'ajuda' && !ui.edit)) { go('ajuda'); ui.question = text; return show(); }
   reset();
   ui.text = text;
@@ -564,8 +615,8 @@ function understand(text) {
     if (r.kind === 'paid') return say('Não achei essa conta em aberto. Diga também o valor.');
   }
   ui.draft = r.kind === 'expense'
-    ? { kind: 'expense', value: r.value, desc: '', cat: r.cat, date: r.date, card: r.card, parcels: r.parcels, who: mentionsPartner(r.text) ? 1 : person }
-    : { kind: r.kind, value: r.value, name: r.name, date: r.date, repeat: r.repeat, parcels: r.parcels };
+    ? { kind: 'expense', value: r.value, desc: '', cat: r.cat, sub: r.sub, date: r.date, card: r.card, parcels: r.parcels, who: mentionsPartner(r.text) ? 1 : person }
+    : { kind: r.kind, value: r.value, name: r.name, cat: r.cat, sub: r.sub, date: r.date, repeat: r.repeat, parcels: r.parcels };
   show();
 }
 
@@ -591,11 +642,12 @@ function listen() {
 const ACTS = {
   scope: (d) => { ui.scope = d.scope; if (ui.scope === 'mag' && ui.tab === 'metas') ui.tab = 'inicio'; reset(); show(); },
   tab: (d) => go(d.tab),
+  'dre-month': (d) => { ui.dreMonth = Math.min(0, ui.dreMonth + Number(d.step)); render(); },
   split: () => { ui.showSplit = !ui.showSplit; render(); },
   filter: (d) => { ui.filter = Number(d.i); render(); },
   listen,
   understand: () => understand($('#phrase').value),
-  new: (d) => { reset(); ui.tab = 'lancar'; ui.draft = { kind: d.kind, cat: 'Outros', who: person, desc: '', name: '' }; show(); },
+  new: (d) => { reset(); ui.tab = 'lancar'; ui.draft = { kind: d.kind, cat: 'Outros', sub: 'Outros', who: person, desc: '', name: '' }; show(); },
   cancel: () => { reset(); show(); },
   edit: (d) => openEdit({ type: d.type, id: d.id, kind: d.kind }),
   'undo-last': () => { if (!ui.undo) return say('Não dá mais para desfazer: chegaram dados do outro celular.'); const data = JSON.parse(ui.undo); S.save(data); state = data; syncSoon(); say('Desfeito.'); },
@@ -657,7 +709,7 @@ const FORMS = {
     const value = amount(f, 'value', { required: true });
     const date = f.get('date');
     if (type === 'due') {
-      const data = { name: f.get('name').trim(), value, due: date };
+      const data = { name: f.get('name').trim(), value, due: date, cat: f.get('cat'), sub: f.get('sub') };
       ui.edit = null;
       return change((st) => A.editDue(st, kind, id, data, f.has('following')), 'Corrigido.');
     }
@@ -666,7 +718,8 @@ const FORMS = {
     if (!e) return say('Esse item não existe mais.');
     if (e.type !== 'gasto') return change((st) => A.editMovement(st, id, { value, date }), 'Corrigido.');
     const cat = f.get('cat');
-    const data = { scope: e.scope, value, cat, desc: f.get('desc').trim() || cat, date, card: f.has('card'), parcels: Number(f.get('parcels')), who: f.get('who') || e.who };
+    const sub = f.get('sub');
+    const data = { scope: e.scope, value, cat, sub, desc: f.get('desc').trim() || (sub !== 'Outros' ? sub : cat), date, card: f.has('card'), parcels: Number(f.get('parcels')), who: f.get('who') || e.who };
     return change((st) => A.editExpense(st, id, data), 'Corrigido.');
   },
   draft(f) {
@@ -697,11 +750,12 @@ const FORMS = {
       change((st) => A.addIncome(st, data), 'Somado ao saldo.');
     } else if (d.kind === 'expense') {
       const cat = f.get('cat');
-      const data = { scope, value, cat, desc: f.get('desc').trim() || cat, date, card: f.has('card'), parcels: Number(f.get('parcels')), who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };
+      const sub = f.get('sub');
+      const data = { scope, value, cat, sub, desc: f.get('desc').trim() || (sub !== 'Outros' ? sub : cat), date, card: f.has('card'), parcels: Number(f.get('parcels')), who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };
       ui.draft = null; ui.text = '';
       change((st) => A.addExpense(st, data), 'Gasto salvo.');
     } else {
-      const data = { scope, value, name: f.get('name').trim(), due: date, repeat: f.has('repeat'), parcels: Number(f.get('parcels')) };
+      const data = { scope, value, name: f.get('name').trim(), due: date, repeat: f.has('repeat'), parcels: Number(f.get('parcels')), cat: f.get('cat'), sub: f.get('sub') };
       ui.draft = null; ui.text = '';
       change((st) => A.addDue(st, d.kind, data, today()), 'Salvo.');
     }
@@ -762,6 +816,11 @@ function start() {
   });
   document.addEventListener('input', (e) => { if (e.target.id === 'phrase') ui.text = e.target.value; });
   document.addEventListener('change', async (e) => {
+    if (e.target.name === 'cat') {
+      const sub = e.target.form.querySelector('[name="sub"]');
+      sub.innerHTML = options(TREE[ui.scope][e.target.value] || ['Outros']);
+      return;
+    }
     if (e.target.id !== 'import' || !e.target.files[0]) return;
     try {
       const data = S.parseBackup(await e.target.files[0].text());
