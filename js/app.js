@@ -165,10 +165,6 @@ function viewHome() {
   if (casa) {
     html += card('Nosso futuro', state.goals.length ? state.goals.map((g) => goalSummary(g)).join('') + btn('tab', 'Ver nossas metas', 'data-tab="metas"')
       : empty('Viagem, outra casa, filho: criem a primeira meta.') + btn('tab', 'Criar uma meta', 'data-tab="metas"'));
-    const m = C.available(state, 'mag', today());
-    html += card(`Nossa empresa · ${esc(company())}`, line(`Disponível até ${C.dm(m.end)}`, C.brl(m.total))
-      + line('A receber', C.brl(C.openReceipts(state, 'mag').reduce((t, r) => t + r.value, 0)))
-      + btn('scope', 'Ver a empresa', 'data-scope="mag"'));
     html += spending();
   }
 

@@ -1,5 +1,5 @@
 // Busca na internet primeiro; sem conexão, usa a última cópia.
-const CACHE = 'financas-v11';
+const CACHE = 'financas-v12';
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
