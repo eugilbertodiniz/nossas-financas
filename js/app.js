@@ -101,16 +101,15 @@ function viewHome() {
   html += card('Como chegamos nesse número',
     line('Saldo hoje', C.brl(a.saldo)) + line('+ A receber', C.brl(a.receive)) + line('− Contas a pagar', C.brl(a.bills))
     + line('− Cartão', C.brl(a.card)) + line(casa ? '− Mercado e combustível previstos' : '− Despesas variáveis previstas', C.brl(a.essentials))
-    + line('− Reserva em que não tocamos', C.brl(a.reserve)) + (casa ? line('− Guardar para as metas', C.brl(a.goals)) : '')
+    + line('− Reserva em que não tocamos', C.brl(a.reserve)) + (casa ? line(C.monthOf(today()) === C.monthOf(a.end) ? '− Guardar para as metas' : `− Metas de ${C.monthName(C.monthOf(today()))} e ${C.monthName(C.monthOf(a.end))}`, C.brl(a.goals)) : '')
     + line('= Disponível', C.brl(a.total), 'total'));
 
   html += card('Próximas contas', bills.length ? bills.slice(0, 3).map((b) => dueRow(b, 'bill')).join('') : empty('Nenhuma conta em aberto.'));
 
   const f = C.forecast(state, ui.scope, today());
-  const max = Math.max(1, ...f.map((x) => x.value));
-  html += card('Previsão de sobra', f.map((x) => `<div class="month">${line(C.monthName(x.ym), C.brl(x.value), x.value < 0 ? 'neg' : '')}
-    <div class="bar"><i style="width:${Math.max(0, x.value) / max * 100}%"></i></div></div>`).join('')
-    + empty('Considera só o que já está lançado.'));
+  html += card('Previsão, mês a mês', f.map((x) => `<div class="item">${line(C.monthName(x.ym), C.brl(x.value), x.value < 0 ? 'neg' : '')}
+    <div class="muted">Entra ${C.brl(x.income)} · Sai ${C.brl(x.out)}${x.goals ? ` (metas ${C.brl(x.goals)})` : ''}</div></div>`).join('')
+    + empty('Cada mês é calculado sozinho, sem somar os anteriores e sem o saldo de hoje.'));
   return html;
 }
 

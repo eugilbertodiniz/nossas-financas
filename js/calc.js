@@ -105,13 +105,16 @@ export function goalMonthly(st, g, ym) {
   const months = Math.max(1, monthsBetween(ym, g.deadline) + 1);
   return Math.ceil(Math.max(0, g.target - before) / months * 100) / 100;
 }
-export function goalPending(st, g, ym) {
+/** Quanto falta guardar no mês ym. Nos meses futuros vale o mesmo valor de hoje (now). */
+export function goalPending(st, g, ym, now = ym) {
   if (ym < g.start) return 0;
-  let v = Math.max(0, goalMonthly(st, g, ym) - goalInMonth(st, g, ym));
+  if (g.monthly && g.deadline && ym > g.deadline) return 0;
+  const base = now > g.start ? now : g.start;
+  let v = Math.max(0, goalMonthly(st, g, base) - goalInMonth(st, g, ym));
   if (g.target) v = Math.min(v, Math.max(0, g.target - goalSaved(st, g)));
   return round(v);
 }
-const goalsFor = (st, scope, ym) => (scope === 'casa' ? round(st.goals.reduce((t, g) => t + goalPending(st, g, ym), 0)) : 0);
+const goalsFor = (st, scope, ym, now) => (scope === 'casa' ? round(st.goals.reduce((t, g) => t + goalPending(st, g, ym, now), 0)) : 0);
 
 // ---------- quanto posso gastar ----------
 export function available(st, scope, today) {
@@ -124,30 +127,26 @@ export function available(st, scope, today) {
   const essentials = essentialsLeft(st, scope, today);
   const reserve = st.settings[scope].reserve;
   let goals = 0;
-  for (let ym = monthOf(today); ym <= monthOf(end); ym = addMonths(ym, 1)) goals += goalsFor(st, scope, ym);
+  for (let ym = monthOf(today); ym <= monthOf(end); ym = addMonths(ym, 1)) goals += goalsFor(st, scope, ym, monthOf(today));
   goals = round(goals);
   const total = round(saldo + receive - bills - card - essentials - reserve - goals);
   const days = daysBetween(today, end) + 1;
   return { end, days, saldo, receive, late, bills, card, essentials, reserve, goals, total, perDay: total > 0 ? Math.floor(total / days * 100) / 100 : 0 };
 }
 
-/** Sobra acumulada: o período atual e os três meses seguintes. */
+/** Cada mês sozinho: o que entra e o que sai nele. Não acumula e não inclui o saldo. */
 export function forecast(st, scope, today) {
-  const now = available(st, scope, today);
-  let acc = now.total;
-  const out = [{ ym: monthOf(now.end), value: acc }];
-  for (let i = 1; i <= 3; i++) {
-    const ym = addMonths(monthOf(now.end), i);
+  const first = monthOf(horizon(today));
+  return [0, 1, 2, 3].map((i) => {
+    const ym = addMonths(first, i);
     const inMonth = (d) => monthOf(d) === ym;
-    acc = round(acc
-      + sum(openReceipts(st, scope).filter((r) => inMonth(r.due)))
-      - sum(openBills(st, scope).filter((b) => inMonth(b.due)))
-      - sum(openCard(st, scope).filter((e) => inMonth(e.invoice)))
-      - st.settings[scope].budget
-      - goalsFor(st, scope, ym));
-    out.push({ ym, value: acc });
-  }
-  return out;
+    const income = sum(openReceipts(st, scope).filter((r) => inMonth(r.due)));
+    const goals = goalsFor(st, scope, ym, monthOf(today));
+    const out = round(sum(openBills(st, scope).filter((b) => inMonth(b.due)))
+      + sum(openCard(st, scope).filter((e) => inMonth(e.invoice)))
+      + st.settings[scope].budget + goals);
+    return { ym, income, out, goals, value: round(income - out) };
+  });
 }
 
 export function status(item, today, kind) {
