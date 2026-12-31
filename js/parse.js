@@ -28,18 +28,19 @@ function money(s) {
 /** Devolve { date, rest } ou { error }. future: data sem mês/ano aponta para a frente. */
 function findDate(s, today, future) {
   const word = s.match(/\b(depois de amanha|anteontem|ontem|hoje|amanha)\b/);
-  const full = s.match(new RegExp('(?:\\bdia\\s+)?\\b(\\d{1,2})\\s*(?:/|\\bde\\s+)\\s*(' + MONTHS.join('|') + '|\\d{1,2}\\b)(?:\\s*(?:/|\\bde\\s+)\\s*(\\d{4}))?'));
+  const full = s.match(new RegExp('(?:\\bdia\\s+)?\\b(\\d{1,2})\\s*(?:/|\\bde\\s+)\\s*(' + MONTHS.join('|') + '|\\d{1,2}\\b)(?:\\s*(?:/|\\bde\\s+)\\s*(\\d{4})\\b|/(\\d{2})\\b)?'));
   const only = s.match(/\bdia\s+(\d{1,2})\b/);
   const cut = (m) => s.replace(m[0], ' ');
   if (full) {
     const day = Number(full[1]);
     const month = isNaN(Number(full[2])) ? MONTHS.indexOf(full[2]) + 1 : Number(full[2]);
-    let year = full[3] ? Number(full[3]) : Number(today.slice(0, 4));
+    const typed = full[3] || (full[4] && '20' + full[4]);
+    let year = Number(typed || today.slice(0, 4));
     if (month < 1 || month > 12) return { error: 'Essa data não existe.' };
     let ym = `${year}-${String(month).padStart(2, '0')}`;
     if (day < 1 || day > daysInMonth(ym)) return { error: 'Essa data não existe. Confira o dia e o mês.' };
     let date = dayInMonth(ym, day);
-    if (!full[3]) {
+    if (!typed) {
       const diff = daysBetween(today, date);
       if (future && diff < -60) date = dayInMonth(addMonths(ym, 12), day);
       if (!future && diff > 30) date = dayInMonth(addMonths(ym, -12), day);

@@ -128,7 +128,7 @@ function dueRow(item, kind, actions) {
   const label = kind === 'receipt' ? 'Previsto para' : 'Vence';
   return `<div class="item">
     <div class="line"><span>${esc(item.name)}</span><b>${C.brl(item.value)}</b></div>
-    <div class="line"><span class="muted">${label} ${C.dm(item.due)}</span>${chip(C.status(item, today(), kind))}</div>
+    <div class="line"><span class="muted">${label} ${day(item.due)}</span>${chip(C.status(item, today(), kind))}</div>
     ${actions ? `<div class="actions">${actions}</div>` : ''}
   </div>`;
 }
@@ -180,12 +180,29 @@ function viewHome() {
 
   html += card('Próximas contas', bills.length ? bills.slice(0, 3).map((b) => dueRow(b, 'bill')).join('') : empty('Nenhuma conta em aberto.'));
 
-  const f = C.forecast(state, ui.scope, today());
-  html += card('Previsão, mês a mês', f.map((x) => `<div class="item">${line(C.monthName(x.ym), C.brl(x.value), x.value < 0 ? 'neg' : '')}
-    <div class="muted">Entra ${C.brl(x.income)} · Sai ${C.brl(x.out)}${x.goals ? ` (metas ${C.brl(x.goals)})` : ''}</div></div>`).join('')
-    + empty('Cada mês é calculado sozinho, sem somar os anteriores e sem o saldo de hoje.'));
+  html += forecastCard();
   return html;
 }
+
+/** 3 meses; com o botão, os 12 meses e o que estiver agendado para depois. */
+function forecastCard() {
+  const row = (x) => `<div class="item">${line(C.monthName(x.ym), C.brl(x.value), x.value < 0 ? 'neg' : '')}
+    <div class="muted">Entra ${C.brl(x.income)} · Sai ${C.brl(x.out)}${x.goals ? ` (metas ${C.brl(x.goals)})` : ''}</div></div>`;
+  const byYear = (list) => list.map((x, i) => (i && list[i - 1].ym.slice(0, 4) === x.ym.slice(0, 4) ? '' : `<h3>${x.ym.slice(0, 4)}</h3>`) + row(x)).join('');
+  let body;
+  if (ui.fullYear) {
+    const later = C.scheduledLater(state, ui.scope, today());
+    body = byYear(C.forecast(state, ui.scope, today(), 12))
+      + (later.length ? `<p><b>Agendado para mais adiante</b></p>${byYear(later)}` : empty('Nada agendado para depois desses 12 meses.'));
+  } else {
+    body = C.forecast(state, ui.scope, today()).map(row).join('');
+  }
+  return card('Previsão, mês a mês', body + empty('Cada mês é calculado sozinho, sem somar os anteriores e sem o saldo de hoje.')
+    + btn('year', ui.fullYear ? 'Mostrar só 3 meses' : 'Ver o ano todo', `aria-expanded="${!!ui.fullYear}"`));
+}
+
+/** Com o ano quando não é o ano de hoje: "10/03/2028". */
+const day = (d) => (d.slice(0, 4) === today().slice(0, 4) ? C.dm(d) : C.dmy(d));
 
 function goalSummary(g) {
   const saved = C.goalSaved(state, g);
@@ -309,7 +326,7 @@ function viewHistory() {
     .filter((x) => !x.seriesId || (!seen.has(x.seriesId) && seen.add(x.seriesId))).sort((a, b) => a.due.localeCompare(b.due));
   if (dues.length) {
     html += card('Contas e recebimentos em aberto', dues.map((x) => `<div class="item">${line(esc(x.name), C.brl(x.value))}
-      <div class="muted">${x.kind === 'bill' ? 'A pagar em' : 'A receber em'} ${C.dm(x.due)}${x.seriesId ? ' · repete todo mês' : ''}</div>${fix(`data-type="due" data-kind="${x.kind}" data-id="${x.id}"`)}</div>`).join(''));
+      <div class="muted">${x.kind === 'bill' ? 'A pagar em' : 'A receber em'} ${day(x.due)}${x.seriesId ? ' · repete todo mês' : ''}</div>${fix(`data-type="due" data-kind="${x.kind}" data-id="${x.id}"`)}</div>`).join(''));
   }
   return html + card('Dinheiro que entrou e saiu', filters + (list.length ? list.slice(0, 60).map(entryRow).join('') : empty('Nada lançado ainda.'))
     + (list.length > 60 ? empty('Mostrando os 60 mais recentes.') : ''));
@@ -601,7 +618,7 @@ function understand(text) {
       const verb = kind === 'receipt' ? 'recebido' : 'pago';
       const diff = r.value && Math.abs(r.value - item.value) > 0.005 ? `\nVocê disse ${C.brl(r.value)}; vale o valor que você disse.` : '';
       const other = kind === 'receipt' ? '\n\nSe for outro dinheiro, toque em Cancelar.' : '';
-      if (confirm(`Marcar como ${verb}: ${item.name}, ${C.brl(item.value)}, de ${C.dm(item.due)}?${diff}${other}`)) {
+      if (confirm(`Marcar como ${verb}: ${item.name}, ${C.brl(item.value)}, de ${day(item.due)}?${diff}${other}`)) {
         return change((st) => {
           if (r.value) (kind === 'receipt' ? st.receipts : st.bills).find((x) => x.id === item.id).value = r.value;
           A.settle(st, kind, item.id, r.date, who());
@@ -645,6 +662,7 @@ const ACTS = {
   scope: (d) => { ui.scope = d.scope; if (ui.scope === 'mag' && ui.tab === 'metas') ui.tab = 'inicio'; reset(); show(); },
   tab: (d) => go(d.tab),
   'dre-month': (d) => { ui.dreMonth = Math.min(0, ui.dreMonth + Number(d.step)); render(); },
+  year: () => { ui.fullYear = !ui.fullYear; render(); },
   split: () => { ui.showSplit = !ui.showSplit; render(); },
   filter: (d) => { ui.filter = Number(d.i); render(); },
   listen,

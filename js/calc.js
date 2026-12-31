@@ -108,7 +108,8 @@ export function goalMonthly(st, g, ym) {
 /** Quanto falta guardar no mês ym. Nos meses futuros vale o mesmo valor de hoje (now). */
 export function goalPending(st, g, ym, now = ym) {
   if (ym < g.start) return 0;
-  if (g.monthly && g.deadline && ym > g.deadline) return 0;
+  // Depois do prazo não se guarda mais; meta com total ainda cobra o mês atual se atrasou.
+  if (g.deadline && ym > g.deadline && (g.monthly || ym > now)) return 0;
   const base = now > g.start ? now : g.start;
   let v = Math.max(0, goalMonthly(st, g, base) - goalInMonth(st, g, ym));
   if (g.target) v = Math.min(v, Math.max(0, g.target - goalSaved(st, g)));
@@ -134,19 +135,33 @@ export function available(st, scope, today) {
   return { end, days, saldo, receive, late, bills, card, essentials, reserve, goals, total, perDay: total > 0 ? Math.floor(total / days * 100) / 100 : 0 };
 }
 
+/** Contas que se repetem ainda não criadas (o app cria só alguns meses à frente). */
+const repeating = (st, scope, kind, ym) => sum(st.series.filter((x) => x.scope === scope && x.kind === kind && ym > x.generatedUntil));
+
 /** Cada mês sozinho: o que entra e o que sai nele. Não acumula e não inclui o saldo. */
-export function forecast(st, scope, today) {
+function forecastMonth(st, scope, ym, now) {
+  const inMonth = (d) => monthOf(d) === ym;
+  const income = round(sum(openReceipts(st, scope).filter((r) => inMonth(r.due))) + repeating(st, scope, 'receipt', ym));
+  const goals = goalsFor(st, scope, ym, now);
+  const out = round(sum(openBills(st, scope).filter((b) => inMonth(b.due))) + repeating(st, scope, 'bill', ym)
+    + sum(openCard(st, scope).filter((e) => inMonth(e.invoice)))
+    + st.settings[scope].budget + goals);
+  return { ym, income, out, goals, value: round(income - out) };
+}
+
+export function forecast(st, scope, today, months = 3) {
   const first = monthOf(horizon(today));
-  return [0, 1, 2, 3].map((i) => {
-    const ym = addMonths(first, i);
-    const inMonth = (d) => monthOf(d) === ym;
-    const income = sum(openReceipts(st, scope).filter((r) => inMonth(r.due)));
-    const goals = goalsFor(st, scope, ym, monthOf(today));
-    const out = round(sum(openBills(st, scope).filter((b) => inMonth(b.due)))
-      + sum(openCard(st, scope).filter((e) => inMonth(e.invoice)))
-      + st.settings[scope].budget + goals);
-    return { ym, income, out, goals, value: round(income - out) };
-  });
+  return Array.from({ length: months }, (_, i) => forecastMonth(st, scope, addMonths(first, i), monthOf(today)));
+}
+
+/** Depois dos 12 meses: só os meses em que há algo agendado, até 2030 ou mais longe. */
+export function scheduledLater(st, scope, today) {
+  const last = addMonths(monthOf(horizon(today)), 11);
+  const created = addMonths(monthOf(today), 5); // até aqui o app cria sozinho as contas que se repetem
+  const dates = [...openBills(st, scope), ...openReceipts(st, scope)]
+    .filter((x) => !x.seriesId || monthOf(x.due) > created).map((x) => x.due)
+    .concat(openCard(st, scope).map((e) => e.invoice));
+  return [...new Set(dates.map(monthOf))].filter((ym) => ym > last).sort().map((ym) => forecastMonth(st, scope, ym, monthOf(today)));
 }
 
 // ---------- gráficos ----------
