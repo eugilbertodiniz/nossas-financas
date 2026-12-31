@@ -13,6 +13,11 @@ export function addExpense(st, { scope, value, desc, cat, date, who, card, parce
   }
 }
 
+/** Dinheiro que entrou sem estar previsto: soma no saldo. */
+export function addIncome(st, { scope, value, desc, date, who }) {
+  st.entries.push({ id: uid(), scope, type: 'entrada', value, desc, date, who });
+}
+
 const listOf = (st, kind) => (kind === 'receipt' ? st.receipts : st.bills);
 
 /** repeat: todo mês sem fim. parcels: número fixo de parcelas mensais. */

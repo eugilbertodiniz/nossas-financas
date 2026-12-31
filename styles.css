@@ -9,8 +9,8 @@ header h2 { font-size: 14px; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 14px; border: 2px solid var(--brand); border-radius: 12px; background: #fff; color: var(--brand); font: 700 15px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 button[aria-pressed="true"], button.primary, button.main { background: var(--brand); color: #fff; }
 button.link { min-height: 40px; padding: 0 4px; border: 0; background: none; text-decoration: underline; }
-button.mic { width: 100%; min-height: 60px; font-size: 19px; }
-body.listening button.mic { background: #B42318; border-color: #B42318; }
+button.mic { width: 100%; min-height: 60px; font-size: 19px; background: #FFCC00; border-color: #E0AC00; color: #16201C; }
+body.listening button.mic { background: #B42318; border-color: #B42318; color: #fff; }
 body.listening button.mic::after { content: " · ouvindo…"; }
 button.alert { justify-content: flex-start; text-align: left; border-color: #B42318; background: #FEF3F2; color: #912018; }
 button.alert.warn { border-color: #B93815; background: #FFF6ED; color: #7A2710; }

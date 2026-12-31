@@ -74,13 +74,29 @@ const NAMES = [['agua', 'Conta de água'], ['luz', 'Conta de luz'], ['internet',
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// Dinheiro entrando. Contas ("vence", "boleto", "conta de luz") ficam de fora.
+const BILL_WORDS = /\bvenc|\ba pagar\b|boleto|fatura|\bconta de\b/;
+const WILL_RECEIVE = /\breceber(emos|ei|a|ao)?\b|recebimento|(?<!a gente )\b(vai|vao) (me |nos )?pagar\b|\b(vai|vao) (entrar|cair)\b|\b(vamos|vou|vai) ganhar\b|\b(entra|cai) (no )?dia\b/;
+const GOT = /\b(recebi|recebemos|recebeu|receberam|recebo|recebe|ganhei|ganhamos|ganhou|entrou|entraram|caiu|cairam)\b|\b(me|nos) (pagou|pagaram)\b|\bpagou a gente\b/;
+const SOURCES = [['salario', 'Salário'], ['aluguel', 'Aluguel'], ['comissao', 'Comissão'], ['pro[- ]?labore', 'Pró-labore']];
+function incomeName(s) {
+  const hit = SOURCES.find(([k]) => new RegExp('\\b' + k + '\\b').test(s));
+  if (hit) return hit[1];
+  const c = s.match(/\b(?:do|da|cliente)\s+(?:cliente\s+)?(?!(?:dia|de|vence|mes|valor|conta|nosso|nossa|meu|minha|saldo)\b)([a-z]{2,})/);
+  return c ? cap(c[1]) : 'Recebimento';
+}
+
 export function parse(raw, today) {
   let s = expandThousands(spelled(plain(raw))).trim();
   if (/^(como|onde|o que|por que|para que|posso|da para|consigo|ajuda|me ajud|me explic|explic|quero saber)/.test(s) || s.endsWith('?')) return { kind: 'help', text: s };
   if (/\b(apag(ar|a|ue)|exclu(ir|i|a)|cancel(ar|a|e)|desfaz(er)?|desfaca|remov(er|e|a)|corrig(ir|e)|corrija|errei)\b/.test(s)) {
     return { kind: 'delete', text: s, target: /\bmeta\b/.test(s) ? 'goal' : /\bconta\b|boleto|receb/.test(s) ? 'due' : 'entry' };
   }
-  if (/\bsaldo\b/.test(s) || /^(a )?(minha |nossa )?reserva\b/.test(s)) {
+  const aboutBill = BILL_WORDS.test(s);
+  const willReceive = !aboutBill && WILL_RECEIVE.test(s);
+  const got = !aboutBill && !willReceive && GOT.test(s);
+  // "Recebemos 3 mil, entra no saldo" é dinheiro que entrou, não um saldo novo.
+  if ((/\bsaldo\b/.test(s) && !willReceive && !got) || /^(a )?(minha |nossa )?reserva\b/.test(s)) {
     const value = money(s);
     if (!(value >= 0)) return { error: 'Diga o valor. Exemplo: "meu saldo é 3.000 reais".' };
     return { kind: /\bsaldo\b/.test(s) ? 'balance' : 'reserve', value };
@@ -91,9 +107,11 @@ export function parse(raw, today) {
   const p = s.match(/\b(?:em\s+)?(\d{1,2})\s*(?:x\b|vezes|parcelas)/);
   if (p) { parcels = Number(p[1]); s = s.replace(p[0], ' '); }
 
-  const isReceive = !/\brecebi\b/.test(s) && /\breceber\b|recebimento|vai (me )?pagar/.test(s);
+  // "Recebemos" serve para ontem e para o dia 20: quem decide é a data.
+  const later = got && /\breceb(o|e|emos|em)\b/.test(s) && findDate(s, today, true).date > today;
+  const isReceive = willReceive || later;
+  const received = got && !later;
   const isBill = !isReceive && /\bvenc|\ba pagar\b|tenho que pagar|preciso pagar/.test(s);
-  const received = /\brecebi\b/.test(s);
   const future = isReceive || isBill;
 
   const found = findDate(s, today, future);
@@ -102,13 +120,11 @@ export function parse(raw, today) {
   const hasValue = value > 0;
 
   if (future) {
-    if (!found.date) return { error: 'Diga o dia. Exemplo: "vence dia 22 de janeiro".' };
+    if (!found.date) return { error: isReceive ? 'Diga o dia. Exemplo: "vamos receber 2 mil dia 20 de janeiro".' : 'Diga o dia. Exemplo: "vence dia 22 de janeiro".' };
     if (!hasValue) return { error: 'Diga também o valor. Exemplo: "112 reais".' };
     let name;
-    if (isReceive) {
-      const c = s.match(/\b(?:do|da|cliente)\s+(?:cliente\s+)?(?!dia\b|de\b|vence)([a-z]{2,})/);
-      name = c ? cap(c[1]) : 'Recebimento';
-    } else {
+    if (isReceive) name = incomeName(s);
+    else {
       const hit = NAMES.find(([k]) => new RegExp('\\b' + k + '\\b').test(s));
       name = hit ? hit[1] : 'Conta';
     }
@@ -117,7 +133,7 @@ export function parse(raw, today) {
 
   const date = found.date || today;
   // "Paguei a conta de luz" e "recebi do cliente": o app procura o item em aberto.
-  if (received) return { kind: 'received', value: hasValue ? value : null, date, text: s };
+  if (received) return { kind: 'received', name: incomeName(s), value: hasValue ? value : null, date, text: s };
   const paid = /\bpaguei\b/.test(s);
   const hit = CAT_WORDS.find(([, re]) => re.test(s));
   if (!hasValue) {

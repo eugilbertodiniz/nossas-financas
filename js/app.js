@@ -92,15 +92,33 @@ const btn = (act, label, data = '', cls = '') => `<button type="button" class="$
 const chip = (s) => `<span class="chip ${s.tone}">${s.label}</span>`;
 const empty = (text) => `<p class="muted">${text}</p>`;
 
-const HOUSE = `<svg class="couple" viewBox="0 0 360 150" role="img" aria-label="Um casal de mãos dadas diante da casa que está construindo">
-<circle cx="300" cy="46" r="24" fill="#F5B942"/><path d="M0 122 Q90 100 180 120 T360 114 V150 H0 Z" fill="#BFD8C9"/>
-<rect x="188" y="74" width="92" height="56" fill="#fff" stroke="#0F5C4A" stroke-width="4"/>
-<path d="M178 78 L234 34 L290 78" fill="none" stroke="#B4532A" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="222" y="98" width="24" height="32" fill="#0F5C4A"/>
-<g fill="#D98A5F"><rect x="288" y="122" width="22" height="10"/><rect x="312" y="122" width="22" height="10"/><rect x="300" y="110" width="22" height="10"/></g>
-<circle cx="82" cy="70" r="13" fill="#16201C"/><path d="M66 130V102Q66 86 82 86Q98 86 98 102V130Z" fill="#0F5C4A"/>
-<circle cx="128" cy="76" r="12" fill="#16201C"/><path d="M108 130L118 100Q120 90 128 90Q136 90 138 100L148 130Z" fill="#B4532A"/>
-<path d="M96 106Q105 114 118 104" fill="none" stroke="#16201C" stroke-width="5" stroke-linecap="round"/></svg>`;
+const HOUSE = `<svg class="couple" viewBox="0 0 360 180" role="img" aria-label="Um casal de mãos dadas diante da casa que está construindo">
+<rect width="360" height="180" fill="#DCEEF7"/><circle cx="322" cy="34" r="19" fill="#FFC83D"/>
+<g fill="#fff"><ellipse cx="40" cy="30" rx="24" ry="10"/><ellipse cx="56" cy="24" rx="17" ry="12"/><ellipse cx="186" cy="24" rx="22" ry="8"/><ellipse cx="200" cy="19" rx="13" ry="9"/></g>
+<path d="M0 134Q80 98 176 132T360 118V180H0Z" fill="#B9DDBF"/><path d="M0 156Q120 140 220 154T360 150V180H0Z" fill="#93C79F"/>
+<rect x="270" y="52" width="14" height="30" fill="#8F4A2F"/>
+<rect x="198" y="88" width="104" height="70" fill="#FFF6E6"/>
+<path d="M186 92L250 46L314 92Z" fill="#C4603A" stroke="#A24A29" stroke-width="4" stroke-linejoin="round"/>
+<path d="M238 158V126Q238 114 250 114T262 126V158Z" fill="#0F5C4A"/><circle cx="257" cy="138" r="2" fill="#FFC83D"/>
+<g fill="#9FD0EA" stroke="#fff" stroke-width="3"><rect x="208" y="106" width="20" height="20"/><rect x="272" y="106" width="20" height="20"/></g>
+<path d="M218 106V126M208 116H228M282 106V126M272 116H292" stroke="#fff" stroke-width="2"/>
+<g fill="#D9825A" stroke="#fff" stroke-width="1.5"><rect x="308" y="150" width="22" height="10"/><rect x="330" y="150" width="22" height="10"/><rect x="319" y="140" width="22" height="10"/></g>
+<path d="M76 130V164M96 130V164" stroke="#2E4A62" stroke-width="12"/><path d="M70 167H80M92 167H102" stroke="#4A3426" stroke-width="7" stroke-linecap="round"/>
+<path d="M136 136V164M152 136V164" stroke="#F6C7A4" stroke-width="7"/><path d="M131 167H139M149 167H157" stroke="#8F2F3F" stroke-width="7" stroke-linecap="round"/>
+<path d="M74 100L60 124M98 100L115 122M132 104L115 122" stroke="#F6C7A4" stroke-width="7" stroke-linecap="round" fill="none"/>
+<path d="M74 100L68 111M98 100L106 111" stroke="#0F5C4A" stroke-width="11" stroke-linecap="round"/>
+<path d="M154 104L170 126" stroke="#F6C7A4" stroke-width="7" stroke-linecap="round"/>
+<path d="M68 132V104Q68 90 86 90T104 104V132Z" fill="#0F5C4A"/>
+<path d="M126 138L133 101Q135 94 144 94T155 101L162 138Z" fill="#E0685A"/>
+<path d="M124 76Q122 50 144 50T164 76Q166 96 158 100H130Q122 96 124 76Z" fill="#8A5A2E"/>
+<circle cx="86" cy="70" r="18" fill="#F8CFAE"/><circle cx="144" cy="76" r="16" fill="#F8CFAE"/>
+<path d="M68 70Q66 49 86 49T104 70Q98 57 86 60Q76 56 68 70Z" fill="#6B4226"/>
+<path d="M128 74Q132 56 146 58T160 76Q150 74 144 65Q138 73 128 74Z" fill="#8A5A2E"/>
+<g fill="#3B2A20"><circle cx="80" cy="70" r="2"/><circle cx="93" cy="70" r="2"/><circle cx="138" cy="77" r="2"/><circle cx="150" cy="77" r="2"/></g>
+<g fill="#F29C8F" opacity=".6"><circle cx="75" cy="76" r="3.5"/><circle cx="98" cy="76" r="3.5"/><circle cx="134" cy="83" r="3"/><circle cx="154" cy="83" r="3"/></g>
+<path d="M80 78Q86 84 93 78M138 84Q144 89 150 84" stroke="#A4483A" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+<circle cx="115" cy="122" r="5.5" fill="#F8CFAE"/><circle cx="60" cy="124" r="4.5" fill="#F8CFAE"/><circle cx="170" cy="126" r="4.5" fill="#F8CFAE"/>
+<path d="M115 56C104 48 103 37 109 36Q113 35 115 40Q117 35 121 36C127 37 126 48 115 56Z" fill="#E5484D"/></svg>`;
 
 const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 const micButton = () => btn('listen', 'Falar', 'aria-label="Falar um lançamento"', 'primary mic');
@@ -139,6 +157,8 @@ function viewHome() {
     <div>${a.total < 0 ? 'Vamos segurar os gastos e rever as contas juntos.' : `Cerca de ${C.brl(a.perDay)} por dia.`}</div></section>`;
   if (!readOnly()) html += micButton();
   if (overdue) html += btn('tab', overdue === 1 ? '1 conta vencida. Toque para ver.' : `${overdue} contas vencidas. Toque para ver.`, 'data-tab="contas"', 'alert');
+  const due = C.openReceipts(state, ui.scope).filter((r) => r.due === today()).reduce((t, r) => t + r.value, 0);
+  if (due && !readOnly()) html += btn('tab', `Hoje: ${C.brl(due)} a receber. Caiu? Toque para confirmar.`, 'data-tab="contas"', 'alert warn');
   if (a.late) html += btn('tab', `Recebimentos atrasados: ${C.brl(a.late)}. Toque para ver.`, 'data-tab="contas"', 'alert warn');
 
   if (casa) {
@@ -405,6 +425,12 @@ function draftForm() {
       <div class="pair"><button class="main">Confirmar</button>${btn('cancel', 'Cancelar')}</div></form>`, 'confirm');
   }
   const value = d.value ? d.value.toFixed(2).replace('.', ',') : '';
+  if (d.kind === 'income') {
+    return card(`Dinheiro que entrou · ${esc(scopes()[ui.scope])}`, `<p class="muted">Confira antes de salvar. Este valor vai somar no saldo.</p>
+      <form data-form="draft">${input('Valor', 'value', value, 'required inputmode="decimal"')}${input('Descrição', 'desc', d.desc, 'maxlength="60"')}${input('Data', 'date', d.date, 'required type="date"')}
+      ${ui.scope === 'casa' ? `<label>Quem recebeu<select name="who">${state.settings.people.map((p, i) => `<option value="${i}" ${i === d.who ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : ''}
+      <div class="pair"><button class="main">Confirmar</button>${btn('cancel', 'Cancelar')}</div></form>`, 'confirm');
+  }
   const field = (label, html) => `<label>${label}${html}</label>`;
   const title = { expense: 'Gasto', bill: 'Conta a pagar', receipt: 'Conta a receber' }[d.kind];
   let fields = field('Valor', `<input name="value" inputmode="decimal" required value="${value}">`);
@@ -516,19 +542,25 @@ function understand(text) {
   if (r.kind === 'received' || r.kind === 'paid' || (r.kind === 'expense' && r.paid)) {
     const kind = r.kind === 'received' ? 'receipt' : 'bill';
     const list = kind === 'receipt' ? C.openReceipts(state, ui.scope) : C.openBills(state, ui.scope);
-    const item = matchItem(list, r.text);
+    // Dinheiro já previsto não pode entrar duas vezes: procura pelo nome e, se não achar, pelo valor.
+    const item = matchItem(list, r.text) || (kind === 'receipt' ? list.find((x) => r.value && Math.abs(x.value - r.value) < 0.005) : null);
     if (item) {
       const verb = kind === 'receipt' ? 'recebido' : 'pago';
       const diff = r.value && Math.abs(r.value - item.value) > 0.005 ? `\nVocê disse ${C.brl(r.value)}; vale o valor que você disse.` : '';
-      if (confirm(`Marcar como ${verb}: ${item.name}, ${C.brl(item.value)}, de ${C.dm(item.due)}?${diff}`)) {
+      const other = kind === 'receipt' ? '\n\nSe for outro dinheiro, toque em Cancelar.' : '';
+      if (confirm(`Marcar como ${verb}: ${item.name}, ${C.brl(item.value)}, de ${C.dm(item.due)}?${diff}${other}`)) {
         return change((st) => {
           if (r.value) (kind === 'receipt' ? st.receipts : st.bills).find((x) => x.id === item.id).value = r.value;
           A.settle(st, kind, item.id, r.date, who());
         }, `Anotado como ${verb}.`);
       }
-      return say('Nada foi salvo.');
+      if (kind === 'bill') return say('Nada foi salvo.');
     }
-    if (r.kind === 'received') return say('Não achei esse recebimento em aberto. Use "+ A receber" na aba Contas.');
+    if (r.kind === 'received') {
+      if (!r.value) return say('Diga também o valor. Exemplo: "recebemos 500 reais".');
+      ui.draft = { kind: 'income', value: r.value, desc: r.name, date: r.date, who: mentionsPartner(r.text) ? 1 : person };
+      return show();
+    }
     if (r.kind === 'paid') return say('Não achei essa conta em aberto. Diga também o valor.');
   }
   ui.draft = r.kind === 'expense'
@@ -659,7 +691,11 @@ const FORMS = {
       ui.draft = null; ui.text = '';
       return change((st) => { if (d.kind === 'balance') A.setBalance(st, scope, value, today(), who()); else st.settings[scope].reserve = value; }, 'Salvo.');
     }
-    if (d.kind === 'expense') {
+    if (d.kind === 'income') {
+      const data = { scope, value, desc: f.get('desc').trim() || 'Recebimento', date, who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };
+      ui.draft = null; ui.text = '';
+      change((st) => A.addIncome(st, data), 'Somado ao saldo.');
+    } else if (d.kind === 'expense') {
       const cat = f.get('cat');
       const data = { scope, value, cat, desc: f.get('desc').trim() || cat, date, card: f.has('card'), parcels: Number(f.get('parcels')), who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };
       ui.draft = null; ui.text = '';
