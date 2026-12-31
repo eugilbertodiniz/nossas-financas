@@ -134,8 +134,12 @@ export function parse(raw, today) {
 const GOAL_NAMES = [[/filh|bebe|crianca/, 'Nosso filho'], [/viagem|viajar/, 'Viagem'], [/casa|imovel|apartamento/, 'Outra casa'], [/\bacoes\b|\bacao\b|bolsa/, 'Ações'], [/carro|veiculo/, 'Carro'], [/emergencia/, 'Emergência'], [/casamento/, 'Casamento']];
 
 function goalDeadline(s, today) {
-  const span = s.match(/\b(?:daqui(?: a)?|em|durante)\s+(\d{1,2})\s+(anos?|meses|mes)\b/);
-  if (span) return { deadline: addMonths(monthOf(today), Number(span[1]) * (span[2].startsWith('ano') ? 12 : 1)), rest: s.replace(span[0], ' ') };
+  const span = s.match(/\b(daqui(?: a)?|em|durante|por)\s+(\d{1,2})\s+(anos?|meses|mes)\b/);
+  if (span) {
+    const months = Number(span[2]) * (span[3].startsWith('ano') ? 12 : 1);
+    // "durante 2 anos" e "por 2 anos": guardar o valor todo mês por esse tempo.
+    return { deadline: addMonths(monthOf(today), months), months, during: /durante|por/.test(span[1]), rest: s.replace(span[0], ' ') };
+  }
   const until = s.match(new RegExp('\\bate\\s+(?:o fim de\\s+)?(' + MONTHS.join('|') + ')?(?:\\s*(?:de\\s+)?(\\d{4}))?'));
   if (until && (until[1] || until[2])) {
     const month = until[1] ? MONTHS.indexOf(until[1]) + 1 : 12;
@@ -147,7 +151,7 @@ function goalDeadline(s, today) {
 }
 
 function parseGoal(s, today) {
-  const { deadline, rest } = goalDeadline(s, today);
+  const { deadline, months, during, rest } = goalDeadline(s, today);
   const value = money(rest);
   const known = GOAL_NAMES.find(([re]) => re.test(rest));
   let name = known ? known[1] : '';
@@ -156,9 +160,9 @@ function parseGoal(s, today) {
     if (m) name = cap(m[1]);
   }
   const mode = /guardei|\binvesti\b|apliquei|poupei|economizei|guardamos/.test(s) ? 'deposit'
-    : /por mes|todo mes|mensal|cada mes/.test(s) ? 'monthly'
+    : during || /por mes|todo mes|mensal|cada mes/.test(s) ? 'monthly'
       : deadline || /juntar|total|alvo/.test(s) || value >= 3000 ? 'target' : 'monthly';
-  return { kind: 'goal', name, value: value > 0 ? value : null, mode, deadline };
+  return { kind: 'goal', name, value: value > 0 ? value : null, mode, deadline, months: months || null };
 }
 
 const STOP = new Set(['conta', 'de', 'da', 'do', 'das', 'dos', 'para', 'com', 'cliente', 'parcela', 'recebimento']);

@@ -218,7 +218,21 @@ function viewHistory() {
   const casa = ui.scope === 'casa';
   const list = latest().filter((e) => !casa || ui.filter < 0 || e.who === state.settings.people[ui.filter]);
   const filters = casa ? `<div class="pair three">${[-1, 0, 1].map((i) => btn('filter', i < 0 ? 'Todos' : esc(state.settings.people[i]), `data-i="${i}" aria-pressed="${ui.filter === i}"`)).join('')}</div>` : '';
-  return card('Histórico', filters + (list.length ? list.slice(0, 60).map(entryRow).join('') : empty('Nada lançado ainda.'))
+  const fix = (data) => readOnly() ? '' : `<div class="actions">${btn('edit', 'Corrigir ou excluir', data)}</div>`;
+  let html = '';
+  if (casa && state.goals.length) {
+    html += card('Metas criadas', state.goals.map((g) => `<div class="item">${line(esc(g.name), g.monthly ? C.brl(g.monthly) + ' por mês' : C.brl(g.target))}
+      ${g.monthly && g.target ? `<div class="muted">Total: ${C.brl(g.target)}</div>` : ''}${fix(`data-type="goal" data-id="${g.id}"`)}</div>`).join(''));
+  }
+  // De cada conta que se repete, só o próximo mês, para a lista não crescer demais.
+  const seen = new Set();
+  const dues = [...C.openBills(state, ui.scope).map((x) => ({ ...x, kind: 'bill' })), ...C.openReceipts(state, ui.scope).map((x) => ({ ...x, kind: 'receipt' }))]
+    .filter((x) => !x.seriesId || (!seen.has(x.seriesId) && seen.add(x.seriesId))).sort((a, b) => a.due.localeCompare(b.due));
+  if (dues.length) {
+    html += card('Contas e recebimentos em aberto', dues.map((x) => `<div class="item">${line(esc(x.name), C.brl(x.value))}
+      <div class="muted">${x.kind === 'bill' ? 'A pagar em' : 'A receber em'} ${C.dm(x.due)}${x.seriesId ? ' · repete todo mês' : ''}</div>${fix(`data-type="due" data-kind="${x.kind}" data-id="${x.id}"`)}</div>`).join(''));
+  }
+  return html + card('Dinheiro que entrou e saiu', filters + (list.length ? list.slice(0, 60).map(entryRow).join('') : empty('Nada lançado ainda.'))
     + (list.length > 60 ? empty('Mostrando os 60 mais recentes.') : ''));
 }
 
@@ -286,7 +300,8 @@ function goalDraft(d) {
     ${existing ? `<p><b>${esc(existing.name)}</b></p>` : input('Nome da meta', 'name', d.name, 'required maxlength="40"')}
     ${input('Valor', 'value', money(d.value), 'required inputmode="decimal"')}
     <label>Esse valor é<select name="mode">${modes.map(([k, v]) => `<option value="${k}" ${k === d.mode ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    ${input('Prazo (só para o total)', 'deadline', d.deadline || '', 'type="month"')}
+    ${d.months && d.mode === 'monthly' && d.value ? `<p><b>Por ${d.months} meses: ${C.brl(d.value * d.months)} no total.</b></p>` : ''}
+    ${input('Prazo', 'deadline', d.deadline || '', 'type="month"')}
     <div class="pair"><button class="main">Confirmar</button>${btn('cancel', 'Cancelar')}</div></form>`, 'confirm');
 }
 
@@ -523,9 +538,10 @@ const FORMS = {
       const name = old ? old.name : f.get('name').trim();
       ui.draft = null; ui.text = '';
       if (mode === 'deposit') return change((st) => A.deposit(st, old.id, value, today(), who()), `Guardado em ${name}.`);
-      const data = { name, initial: old?.initial || 0, monthly: mode === 'monthly' ? value : null, target: mode === 'target' ? value : old?.target, deadline: deadline || old?.deadline };
+      const span = mode === 'monthly' && d.months ? C.round(value * d.months + (old?.initial || 0)) : null;
+      const data = { name, initial: old?.initial || 0, monthly: mode === 'monthly' ? value : null, target: mode === 'target' ? value : span || old?.target, deadline: deadline || old?.deadline };
       ui.tab = 'metas';
-      return change((st) => (old ? A.editGoal(st, old.id, data) : A.addGoal(st, data, today())), old ? 'Meta atualizada.' : 'Meta criada.');
+      return change((st) => (old ? A.editGoal(st, old.id, data) : A.addGoal(st, data, today())), old ? 'Meta atualizada.' : 'Meta criada. Ela também está no Histórico.');
     }
     if (d.kind === 'balance' || d.kind === 'reserve') {
       ui.draft = null; ui.text = '';
