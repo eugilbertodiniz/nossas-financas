@@ -8,7 +8,7 @@ export const TOPICS = [
   { q: 'Como corrigir um lançamento errado?', keys: ['corrigir', 'errado', 'errei', 'editar', 'arrumar', 'mudar', 'alterar', 'trocar'],
     steps: ['Toque na aba "Histórico".', 'Ache o lançamento e toque em "Corrigir ou excluir".', 'Mude o que estiver errado e toque em "Salvar correção".', 'Para uma conta ainda não paga, faça o mesmo na aba "Contas".'] },
   { q: 'Como excluir alguma coisa?', keys: ['excluir', 'apagar', 'remover', 'cancelar', 'deletar', 'botao'],
-    steps: ['Abra a aba "Histórico": lá estão as metas, as contas em aberto e o que entrou e saiu.', 'Toque em "Corrigir ou excluir" no item e depois em "Excluir".', 'O mesmo botão também está nas abas "Contas" e "Metas".', 'Acabou de salvar algo errado? Toque em "Desfazer" no aviso amarelo.'] },
+    steps: ['Abra a aba "Histórico": lá estão as metas, as contas em aberto e o que entrou e saiu.', 'Toque em "Corrigir ou excluir" no item e depois em "Excluir".', 'O mesmo botão também está nas abas "Contas" e "Metas".', 'Se o item repete todo mês, escolha "em diante (todos)" para parar de vez.', 'Acabou de salvar algo errado? Toque em "Desfazer" no aviso amarelo.'] },
   { q: 'Como desfazer um pagamento marcado por engano?', keys: ['desfazer', 'pagamento', 'paguei', 'engano', 'recebi'],
     steps: ['Vá em "Contas" e desça até "Já pagas e recebidas".', 'Toque em "Desfazer pagamento". A conta volta para a lista de abertas e o dinheiro volta ao saldo.'] },
   { q: 'Como lançar uma conta que vai vencer?', keys: ['conta', 'pagar', 'vencer', 'vencimento', 'boleto', 'prazo'],

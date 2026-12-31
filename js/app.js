@@ -424,7 +424,9 @@ function viewEdit() {
       + input('Data', 'date', item.due, 'required type="date"')
       + (kind === 'bill' ? catFields(C.kindOfEntry({ desc: item.name, cat: item.cat, sub: item.sub }, ui.scope).cat, C.kindOfEntry({ desc: item.name, cat: item.cat, sub: item.sub }, ui.scope).sub) : '')
       + (series ? '<label class="check"><input type="checkbox" name="following"> Mudar também os próximos meses</label>' : ''),
-      btn('remove', 'Excluir só este', '', 'danger') + (series ? btn('remove', 'Excluir este e os próximos meses', 'data-series="1"', 'danger') : ''));
+      series ? `<p class="muted">Este item repete todo mês.</p>` + btn('remove', `Excluir de ${C.monthName(C.monthOf(item.due))} em diante (todos)`, 'data-series="1"', 'danger')
+        + btn('remove', `Excluir só o de ${C.monthName(C.monthOf(item.due))}`, '', 'danger')
+        : btn('remove', 'Excluir', '', 'danger'));
   }
   const e = state.entries.find((x) => x.id === id);
   if (!e) return gone();
@@ -658,15 +660,18 @@ const ACTS = {
   invoice: (d) => { if (confirm('Marcar esta fatura como paga?')) change((st) => { A.payInvoice(st, ui.scope, d.due, today(), who()); }, 'Fatura paga.'); },
   remove: (d) => {
     const { type, id, kind } = ui.edit;
-    if (!confirm('Tem certeza?')) return;
-    const series = d.series ? state.bills.concat(state.receipts).find((x) => x.id === id) : null;
+    const due = type === 'due' ? state.bills.concat(state.receipts).find((x) => x.id === id) : null;
+    const repeats = due && state.series.some((s) => s.id === due.seriesId);
+    const series = d.series ? due : null;
+    const only = repeats && !series;
+    if (!confirm(series ? 'Excluir este mês e todos os próximos?' : only ? 'Excluir só este mês? Os outros meses continuam.' : 'Tem certeza?')) return;
     ui.edit = null;
     change((st) => {
       if (type === 'goal') return A.removeGoal(st, id, !!d.refund);
       if (type === 'entry') return A.removeEntry(st, id);
       if (series) A.stopSeries(st, series.seriesId, series.due);
       return A.removeDue(st, kind, id);
-    }, 'Excluído.');
+    }, only ? 'Excluído só este mês. Os próximos continuam.' : 'Excluído.');
   },
   suggest: (d) => { $('#goal-name').value = d.name; $('#goal-name').focus(); },
   export: () => {
