@@ -245,6 +245,46 @@ function viewHelp() {
   return html + card('Todos os assuntos', TOPICS.map((t) => topic(t)).join(''));
 }
 
+// ---------- gráficos ----------
+/** Barras deitadas, com o valor escrito em cada uma. */
+function bars(rows, max) {
+  return rows.map((r) => `<div class="month">${line(esc(r.label), r.text ?? C.brl(r.value))}
+    <div class="track"><i class="${r.cls || ''}" style="width:${max ? Math.max(0, Math.min(100, r.value / max * 100)) : 0}%"></i></div></div>`).join('');
+}
+const top = (rows) => Math.max(0, ...rows.map((r) => r.value));
+
+function viewCharts() {
+  const casa = ui.scope === 'casa';
+  const ym = C.monthOf(today());
+  const a = C.available(state, ui.scope, today());
+  const plan = [
+    { label: 'Contas a pagar', value: a.bills }, { label: 'Cartão', value: a.card },
+    { label: casa ? 'Mercado e combustível' : 'Despesas variáveis', value: a.essentials }, { label: 'Reserva', value: a.reserve },
+    ...(casa ? [{ label: 'Metas', value: a.goals }] : []), { label: 'Livre para gastar', value: Math.max(0, a.total) }
+  ].filter((r) => r.value > 0);
+  let html = card(`Para onde vai o dinheiro até ${C.dm(a.end)}`, (plan.length ? bars(plan, top(plan)) : empty('Informe o saldo e lance as contas para ver o gráfico.'))
+    + (a.total < 0 ? `<p class="neg"><b>Faltam ${C.brl(-a.total)} para cobrir tudo isso.</b></p>` : ''));
+
+  const cats = C.byCategory(state, ui.scope, ym).map((x) => ({ label: x.cat, value: x.value }));
+  html += card(`Gastos por categoria em ${C.monthName(ym)}`, cats.length ? bars(cats, top(cats)) : empty('Nenhum gasto lançado neste mês.'));
+
+  const flow = C.monthlyFlow(state, ui.scope, today());
+  const max = Math.max(0, ...flow.flatMap((m) => [m.income, m.out]));
+  html += card('Entrou e saiu, mês a mês', flow.length
+    ? `<div class="legend"><span><i class="in"></i>Entrou</span><span><i class="out"></i>Saiu</span></div>`
+      + flow.map((m) => `<div class="item"><b>${C.monthName(m.ym)} de ${m.ym.slice(0, 4)}</b>${bars([{ label: 'Entrou', value: m.income, cls: 'in' }, { label: 'Saiu', value: m.out, cls: 'out' }], max)}</div>`).join('')
+    : empty('Aparece quando houver recebimentos ou gastos lançados.'));
+
+  if (casa) {
+    const goals = state.goals.map((g) => {
+      const saved = C.goalSaved(state, g);
+      return { label: g.name, value: g.target ? saved / g.target * 100 : 0, text: g.target ? `${C.brl(saved)} de ${C.brl(g.target)}` : C.brl(saved) };
+    });
+    html += card('Nossas metas', goals.length ? bars(goals, 100) : empty('Criem a primeira meta na aba Metas.'));
+  }
+  return html;
+}
+
 // ---------- corrigir e excluir ----------
 const money = (v) => (v || v === 0 ? v.toFixed(2).replace('.', ',') : '');
 const input = (label, name, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
@@ -356,13 +396,13 @@ function viewSettings() {
 }
 
 function render() {
-  const tabs = [['inicio', 'Início'], ['lancar', 'Lançar'], ['contas', 'Contas'], ...(ui.scope === 'casa' ? [['metas', 'Metas']] : []), ['historico', 'Histórico'], ['ajustes', 'Ajustes'], ['ajuda', 'Ajuda']];
+  const tabs = [['inicio', 'Início'], ['lancar', 'Lançar'], ['contas', 'Contas'], ...(ui.scope === 'casa' ? [['metas', 'Metas']] : []), ['graficos', 'Gráficos'], ['historico', 'Histórico'], ['ajustes', 'Ajustes'], ['ajuda', 'Ajuda']];
   $('#scopes').innerHTML = Object.entries(scopes()).map(([k, v]) => btn('scope', esc(v), `data-scope="${k}" aria-pressed="${ui.scope === k}"`)).join('');
   $('#tabs').innerHTML = tabs.map(([k, v]) => btn('tab', v, `data-tab="${k}" aria-pressed="${ui.tab === k}"`)).join('');
   $('#msg').innerHTML = esc(ui.msg) + (ui.undo ? ' ' + btn('undo-last', 'Desfazer') : '');
   $('#msg').hidden = !ui.msg;
   $('#view').innerHTML = ui.edit ? viewEdit()
-    : { inicio: viewHome, contas: viewDues, metas: viewGoals, lancar: viewAdd, historico: viewHistory, ajustes: viewSettings, ajuda: viewHelp }[ui.tab]();
+    : { inicio: viewHome, contas: viewDues, metas: viewGoals, lancar: viewAdd, graficos: viewCharts, historico: viewHistory, ajustes: viewSettings, ajuda: viewHelp }[ui.tab]();
 }
 
 // ---------- ações ----------

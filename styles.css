@@ -60,3 +60,12 @@ details { border-bottom: 1px solid #E3E6E1; padding-bottom: 8px; }
 summary { min-height: 40px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
 ol, ul { margin: 6px 0; padding-left: 22px; }
 li { margin-bottom: 6px; }
+.track { height: 12px; border-bottom: 1px solid #C5CCC7; border-left: 2px solid #8A948E; }
+.track i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--brand); }
+.track i.in { background: #2a78d6; }
+.track i.out { background: #d1622b; }
+.legend { display: flex; gap: 16px; font-size: 14px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 14px; border-radius: 4px; }
+.legend i.in { background: #2a78d6; }
+.legend i.out { background: #d1622b; }

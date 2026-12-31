@@ -27,6 +27,8 @@ export const TOPICS = [
     steps: ['Vá em "Ajustes", no quadro "Quem usa".', 'Escreva os nomes, o nome da empresa e de quem é este celular.', 'Toque em "Salvar".'] },
   { q: 'O app avisa antes de uma conta vencer?', keys: ['lembrete', 'aviso', 'avisa', 'agenda', 'notificacao', 'alarme'],
     steps: ['O app mostra as cores e um alerta quando você o abre. Ele ainda não envia notificação sozinho.', 'Para ser avisado, vá em "Contas" e toque em "Lembrar na agenda". O Google Agenda avisa você.'] },
+  { q: 'Onde estão os gráficos?', keys: ['grafico', 'graficos', 'dashboard', 'painel', 'relatorio'],
+    steps: ['Toque na aba "Gráficos".', 'Escolha Casa ou a empresa no alto da tela.', 'Lá aparecem para onde vai o dinheiro, os gastos por categoria, o que entrou e saiu e as metas.'] },
   { q: 'O que significam as cores?', keys: ['cor', 'cores', 'vermelho', 'verde', 'amarelo', 'laranja', 'cinza'],
     steps: ['Verde: faltam mais de 10 dias.', 'Amarelo: faltam de 4 a 10 dias.', 'Laranja: vence hoje ou em até 3 dias.', 'Vermelho: vencida. Cinza: já paga.'] },
   { q: 'Como fazer uma cópia de segurança?', keys: ['copia', 'backup', 'seguranca', 'perder', 'perdi', 'restaurar', 'trocar de celular'],

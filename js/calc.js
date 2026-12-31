@@ -149,6 +149,27 @@ export function forecast(st, scope, today) {
   });
 }
 
+// ---------- gráficos ----------
+/** Gastos do mês por categoria, do maior para o menor. */
+export function byCategory(st, scope, ym) {
+  const map = {};
+  st.entries.filter((e) => e.scope === scope && e.type === 'gasto' && monthOf(e.date) === ym)
+    .forEach((e) => { map[e.cat] = round((map[e.cat] || 0) + e.value); });
+  return Object.entries(map).map(([cat, value]) => ({ cat, value })).sort((a, b) => b.value - a.value);
+}
+
+/**
+ * O que entrou e o que foi gasto nos últimos n meses. Compra no cartão conta no mês da compra,
+ * então o pagamento da fatura fica de fora. Dinheiro guardado em meta não é gasto.
+ */
+export function monthlyFlow(st, scope, today, n = 6) {
+  return Array.from({ length: n }, (_, i) => {
+    const ym = addMonths(monthOf(today), i - n + 1);
+    const list = st.entries.filter((e) => e.scope === scope && monthOf(e.date) === ym);
+    return { ym, income: sum(list.filter((e) => e.type === 'entrada' || e.type === 'recebimento')), out: sum(list.filter((e) => e.type === 'gasto' || e.type === 'pagamento')) };
+  }).filter((m) => m.income || m.out);
+}
+
 export function status(item, today, kind) {
   const plural = (n) => `${n} ${n === 1 ? 'dia' : 'dias'}`;
   if (item.paidOn) return { tone: 'done', label: kind === 'receipt' ? 'Recebido' : 'Paga' };
