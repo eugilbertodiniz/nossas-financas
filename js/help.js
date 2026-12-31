@@ -32,9 +32,9 @@ export const TOPICS = [
   { q: 'O que significam as cores?', keys: ['cor', 'cores', 'vermelho', 'verde', 'amarelo', 'laranja', 'cinza'],
     steps: ['Verde: faltam mais de 10 dias.', 'Amarelo: faltam de 4 a 10 dias.', 'Laranja: vence hoje ou em até 3 dias.', 'Vermelho: vencida. Cinza: já paga.'] },
   { q: 'Como fazer uma cópia de segurança?', keys: ['copia', 'backup', 'seguranca', 'perder', 'perdi', 'restaurar', 'trocar de celular'],
-    steps: ['Vá em "Ajustes" e toque em "Baixar cópia". Guarde o arquivo num lugar seguro.', 'Para recuperar, toque em "Restaurar uma cópia" e escolha o arquivo.', 'Os dados ficam só neste celular: apagar os dados do navegador apaga o app.'] },
-  { q: 'Os dois celulares mostram os mesmos dados?', keys: ['compartilhar', 'outro celular', 'dois celulares', 'sincronizar', 'juntos', 'esposa', 'marido'],
-    steps: ['Ainda não. Por enquanto, cada celular guarda os seus próprios lançamentos.', 'Ligar os dois é a próxima etapa do app.'] }
+    steps: ['Vá em "Ajustes" e toque em "Baixar cópia". Guarde o arquivo num lugar seguro.', 'Para recuperar, toque em "Restaurar uma cópia" e escolha o arquivo.', 'Sem entrar em "Os dois celulares", os dados ficam só neste aparelho.'] },
+  { q: 'Os dois celulares mostram os mesmos dados?', keys: ['compartilhar', 'outro celular', 'dois celulares', 'sincronizar', 'juntos', 'esposa', 'marido', 'senha', 'entrar', 'ligar'],
+    steps: ['Vá em "Ajustes". No quadro "Os dois celulares", entre com o seu e-mail e senha.', 'No outro celular, faça o mesmo com o e-mail e a senha da outra pessoa.', 'Sem internet, o app guarda o lançamento e envia depois.', 'Quem não administra consulta a empresa, mas só lança na Casa.'] }
 ];
 
 /** Assuntos mais parecidos com a pergunta. */

@@ -69,3 +69,4 @@ li { margin-bottom: 6px; }
 .legend i { width: 14px; height: 14px; border-radius: 4px; }
 .legend i.in { background: #2a78d6; }
 .legend i.out { background: #d1622b; }
+#sync { font-size: 13px; text-align: center; margin: 0; }

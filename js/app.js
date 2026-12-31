@@ -3,6 +3,8 @@ import * as A from './actions.js';
 import * as S from './store.js';
 import { parse, matchItem, plain } from './parse.js';
 import { TOPICS, searchHelp } from './help.js';
+import * as R from './remote.js';
+import { syncOnce } from './sync.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -10,7 +12,7 @@ const today = () => C.todayISO();
 
 let state;
 let person = S.me();
-const ui = { scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '' };
+const ui = { scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '', sync: '' };
 
 const company = () => state.settings.company || 'Empresa';
 const scopes = () => ({ casa: 'Casa', mag: company() });
@@ -26,11 +28,62 @@ function change(fn, msg = '') {
   const before = JSON.stringify(state);
   if (fn(state) === false) return say('Não deu: essa compra está numa fatura já paga. Exclua antes o pagamento da fatura, no Histórico.');
   S.save(state);
+  syncSoon();
   ui.undo = before;
   ui.msg = msg;
   render();
   window.scrollTo(0, 0);
 }
+
+// ---------- os dois celulares ----------
+const META = 'financeiro.sync';
+/** Situação do que já está no banco. Vale só para o mesmo e-mail. */
+function loadMeta(email) {
+  const m = JSON.parse(localStorage.getItem(META) || 'null');
+  return m?.email === email ? m : { email, cursor: '', shadow: {} };
+}
+/** Quem entrou define de quem é o celular. */
+function applyRole() {
+  const s = R.session();
+  if (!s) return;
+  person = s.role === 'dono' ? 0 : 1;
+  S.setMe(person);
+}
+function paintSync() {
+  $('#sync').textContent = ui.sync;
+  $('#sync').hidden = !ui.sync;
+}
+const typing = () => document.activeElement?.matches('input, textarea, select');
+
+let syncing = false;
+let again = false;
+let timer;
+async function sync() {
+  const s = R.session();
+  if (!s) return;
+  if (syncing) { again = true; return; }
+  syncing = true;
+  const meta = loadMeta(s.email);
+  try {
+    const touched = await syncOnce({ api: R.api, load: S.load, save: S.save, meta, role: s.role });
+    ui.sync = `Celulares ligados · atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+    if (touched) {
+      state = S.load();
+      ui.undo = null; // desfazer agora passaria por cima do que veio do outro celular
+      if (A.materialize(state, today())) S.save(state);
+      if (!ui.draft && !ui.edit && !typing()) render();
+    }
+  } catch (e) {
+    ui.sync = e.status === 401 ? 'Entre de novo em Ajustes para ligar os celulares.'
+      : e instanceof TypeError ? 'Sem internet. Envio depois.' : `Não consegui sincronizar: ${e.message}`;
+  } finally {
+    localStorage.setItem(META, JSON.stringify(meta));
+    syncing = false;
+    paintSync();
+    if (again) { again = false; sync(); }
+  }
+}
+const syncSoon = () => { clearTimeout(timer); timer = setTimeout(sync, 800); };
 
 // ---------- pedaços de tela ----------
 const card = (title, body, cls = '') => `<section class="card ${cls}">${title ? `<h2>${title}</h2>` : ''}${body}</section>`;
@@ -377,6 +430,13 @@ function viewSettings() {
   const s = state.settings[scope];
   const num = (v) => (v ? v.toFixed(2).replace('.', ',') : '');
   const started = state.entries.some((e) => e.scope === scope && e.type === 'ajuste');
+  const logged = R.session();
+  const link = card('Os dois celulares', logged
+    ? `<p>Ligado como <b>${esc(logged.email)}</b></p>${btn('sync', 'Atualizar agora')}${btn('logout', 'Sair')}`
+    : `<p class="muted">Entre para os dois celulares mostrarem os mesmos lançamentos.</p><form data-form="login">
+      <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+      <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="main">Entrar</button></form>`);
   let html = readOnly() ? '' : card(`Ajustes · ${esc(scopes()[scope])}`, `<form data-form="settings">
     <label>Saldo nas contas hoje<input name="balance" inputmode="decimal" value="${started ? C.balance(state, scope).toFixed(2).replace('.', ',') : ''}"></label>
     <label>Reserva em que não queremos tocar<input name="reserve" inputmode="decimal" value="${num(s.reserve)}"></label>
@@ -385,17 +445,18 @@ function viewSettings() {
     <label>Cartão: dia do vencimento<input name="due" type="number" min="1" max="31" value="${s.due}"></label>
     <button class="main">Salvar</button></form>`);
   html += card('Quem usa', `<form data-form="people">
-    <label>Seu nome<input name="p0" maxlength="20" required value="${esc(state.settings.people[0])}"></label>
-    <label>Nome da outra pessoa<input name="p1" maxlength="20" required value="${esc(state.settings.people[1])}"></label>
+    <label>${person === 0 ? 'Seu nome' : 'Nome da outra pessoa'}<input name="p0" maxlength="20" required value="${esc(state.settings.people[0])}"></label>
+    <label>${person === 1 ? 'Seu nome' : 'Nome da outra pessoa'}<input name="p1" maxlength="20" required value="${esc(state.settings.people[1])}"></label>
     <label>Nome da empresa<input name="company" maxlength="20" value="${esc(company())}"></label>
-    <label>Este celular é de<select name="me">${state.settings.people.map((p, i) => `<option value="${i}" ${i === person ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+    ${logged ? '' : `<label>Este celular é de<select name="me">${state.settings.people.map((p, i) => `<option value="${i}" ${i === person ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>`}
     <button class="main">Salvar</button></form>`);
-  html += card('Cópia de segurança', `<p class="muted">Por enquanto os dados ficam só neste aparelho.</p>
+  html += card('Cópia de segurança', `<p class="muted">${logged ? 'Os dados estão neste aparelho e no banco.' : 'Sem entrar, os dados ficam só neste aparelho.'}</p>
     ${btn('export', 'Baixar cópia')}<label class="button">Restaurar uma cópia<input type="file" id="import" accept="application/json" hidden></label>`);
-  return html;
+  return link + html;
 }
 
 function render() {
+  paintSync();
   const tabs = [['inicio', 'Início'], ['lancar', 'Lançar'], ['contas', 'Contas'], ...(ui.scope === 'casa' ? [['metas', 'Metas']] : []), ['graficos', 'Gráficos'], ['historico', 'Histórico'], ['ajustes', 'Ajustes'], ['ajuda', 'Ajuda']];
   $('#scopes').innerHTML = Object.entries(scopes()).map(([k, v]) => btn('scope', esc(v), `data-scope="${k}" aria-pressed="${ui.scope === k}"`)).join('');
   $('#tabs').innerHTML = tabs.map(([k, v]) => btn('tab', v, `data-tab="${k}" aria-pressed="${ui.tab === k}"`)).join('');
@@ -505,7 +566,9 @@ const ACTS = {
   new: (d) => { reset(); ui.tab = 'lancar'; ui.draft = { kind: d.kind, cat: 'Outros', who: person, desc: '', name: '' }; show(); },
   cancel: () => { reset(); show(); },
   edit: (d) => openEdit({ type: d.type, id: d.id, kind: d.kind }),
-  'undo-last': () => { const data = JSON.parse(ui.undo); S.save(data); state = data; say('Desfeito.'); },
+  'undo-last': () => { const data = JSON.parse(ui.undo); S.save(data); state = data; syncSoon(); say('Desfeito.'); },
+  sync: () => { say('Atualizando...'); sync().then(() => say(ui.sync)); },
+  logout: () => { if (!confirm('Sair? Os lançamentos continuam neste celular.')) return; R.signOut(); ui.sync = ''; say('Você saiu.'); },
   settle: (d) => change((st) => { A.settle(st, d.kind, d.id, today(), who()); }, d.kind === 'receipt' ? 'Recebimento anotado.' : 'Conta marcada como paga.'),
   undo: (d) => change((st) => A.unsettle(st, d.kind, d.id), 'Desfeito.'),
   invoice: (d) => { if (confirm('Marcar esta fatura como paga?')) change((st) => { A.payInvoice(st, ui.scope, d.due, today(), who()); }, 'Fatura paga.'); },
@@ -541,6 +604,15 @@ function amount(f, name, { required = false, negative = false } = {}) {
 }
 
 const FORMS = {
+  login(f, form) {
+    const button = form.querySelector('button');
+    button.disabled = true;
+    button.textContent = 'Entrando...';
+    R.signIn(f.get('email').trim(), f.get('password'))
+      .then(() => { applyRole(); say('Pronto. Buscando os lançamentos...'); return sync(); })
+      .then(() => say(ui.sync))
+      .catch((e) => say(e.status === 400 ? 'E-mail ou senha não conferem.' : e instanceof TypeError ? 'Sem internet. Tente de novo.' : e.message));
+  },
   ask(f) { ui.question = f.get('q').trim(); show(); },
   edit(f) {
     const { type, id, kind } = ui.edit;
@@ -559,6 +631,7 @@ const FORMS = {
     }
     const e = state.entries.find((x) => x.id === id);
     ui.edit = null;
+    if (!e) return say('Esse item não existe mais.');
     if (e.type !== 'gasto') return change((st) => A.editMovement(st, id, { value, date }), 'Corrigido.');
     const cat = f.get('cat');
     const data = { scope: e.scope, value, cat, desc: f.get('desc').trim() || cat, date, card: f.has('card'), parcels: Number(f.get('parcels')), who: f.get('who') || e.who };
@@ -619,8 +692,10 @@ const FORMS = {
   people(f) {
     const names = [f.get('p0').trim(), f.get('p1').trim()];
     if (!names[0] || !names[1] || names[0] === names[1]) throw new Error('Use dois nomes diferentes.');
-    person = Number(f.get('me'));
-    S.setMe(person);
+    if (!R.session()) {
+      person = Number(f.get('me'));
+      S.setMe(person);
+    }
     change((st) => {
       const old = st.settings.people;
       st.entries.forEach((e) => { const i = old.indexOf(e.who); if (i >= 0) e.who = names[i]; });
@@ -639,6 +714,7 @@ function start() {
     return;
   }
   if (A.materialize(state, today())) S.save(state);
+  applyRole();
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[data-act]');
@@ -653,7 +729,13 @@ function start() {
     if (e.target.id !== 'import' || !e.target.files[0]) return;
     try {
       const data = S.parseBackup(await e.target.files[0].text());
-      if (confirm('Substituir todos os dados deste aparelho pelos da cópia?')) { S.save(data); state = data; say('Cópia restaurada.'); }
+      if (confirm('Substituir todos os dados deste aparelho pelos da cópia?')) {
+        S.save(data);
+        state = data;
+        localStorage.removeItem(META); // junta a cópia com o banco sem apagar nada lá
+        syncSoon();
+        say('Cópia restaurada.');
+      }
     } catch (err) { say(err.message); }
   });
   // Ao voltar para o app, relê os dados (o dia pode ter mudado).
@@ -661,9 +743,13 @@ function start() {
     if (document.hidden) return;
     state = S.load();
     if (A.materialize(state, today())) S.save(state);
-    if (!document.activeElement?.matches('input, textarea, select')) render();
+    if (!typing()) render();
+    sync();
   });
+  window.addEventListener('online', sync);
+  setInterval(() => { if (!document.hidden) sync(); }, 30000);
   render();
+  sync();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 

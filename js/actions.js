@@ -40,7 +40,8 @@ export function materialize(st, today) {
   st.series.forEach((s) => {
     while (s.generatedUntil < limit) {
       s.generatedUntil = addMonths(s.generatedUntil, 1);
-      listOf(st, s.kind).push({ id: uid(), seriesId: s.id, scope: s.scope, name: s.name, value: s.value, due: dayInMonth(s.generatedUntil, s.day), paidOn: null });
+      // Identificação fixa por mês: os dois celulares criam a mesma conta, e não duas.
+      listOf(st, s.kind).push({ id: `${s.id}-${s.generatedUntil}`, seriesId: s.id, scope: s.scope, name: s.name, value: s.value, due: dayInMonth(s.generatedUntil, s.day), paidOn: null });
       changed = true;
     }
   });
