@@ -1,0 +1,43 @@
+// Ajuda do app: respostas prontas, procuradas por palavras-chave. Não usa inteligência artificial.
+import { plain } from './parse.js';
+
+export const TOPICS = [
+  { q: 'Como falar ou escrever um lançamento?', keys: ['voz', 'falar', 'microfone', 'comando', 'lancar', 'anotar', 'gasto', 'frase'],
+    steps: ['Toque no botão "Falar" (no Início ou em Lançar) e diga a frase.', 'O app mostra o que entendeu. Confira e toque em "Confirmar".', 'Se a voz falhar, escreva no campo "Frase" e toque em "Entender".'],
+    say: ['Gastei 85 reais no mercado', 'Gastei 300 no cartão em 3 vezes', 'Conta de luz de 200 reais vence dia 10', 'Tenho a receber 2 mil do cliente Silva dia 20', 'Paguei a conta de luz', 'Meta de 150 reais por mês para o filho', 'Guardei 200 para a viagem', 'Meu saldo é 3 mil', 'Apagar o último lançamento'] },
+  { q: 'Como corrigir um lançamento errado?', keys: ['corrigir', 'errado', 'errei', 'editar', 'arrumar', 'mudar', 'alterar', 'trocar'],
+    steps: ['Toque na aba "Histórico".', 'Ache o lançamento e toque em "Corrigir ou excluir".', 'Mude o que estiver errado e toque em "Salvar correção".', 'Para uma conta ainda não paga, faça o mesmo na aba "Contas".'] },
+  { q: 'Como excluir alguma coisa?', keys: ['excluir', 'apagar', 'remover', 'cancelar', 'deletar', 'botao'],
+    steps: ['Gasto ou pagamento: aba "Histórico", botão "Corrigir ou excluir", depois "Excluir".', 'Conta a pagar ou a receber: aba "Contas", no mesmo botão.', 'Meta: aba "Metas", no mesmo botão.', 'Acabou de salvar algo errado? Toque em "Desfazer" no aviso amarelo.'] },
+  { q: 'Como desfazer um pagamento marcado por engano?', keys: ['desfazer', 'pagamento', 'paguei', 'engano', 'recebi'],
+    steps: ['Vá em "Contas" e desça até "Já pagas e recebidas".', 'Toque em "Desfazer pagamento". A conta volta para a lista de abertas e o dinheiro volta ao saldo.'] },
+  { q: 'Como lançar uma conta que vai vencer?', keys: ['conta', 'pagar', 'vencer', 'vencimento', 'boleto', 'prazo'],
+    steps: ['Vá em "Contas" e toque em "+ Conta a pagar".', 'Preencha valor, nome e vencimento. Marque "Repete todo mês" se for fixa.', 'Toque em "Confirmar". Quando pagar, toque em "Já paguei".'] },
+  { q: 'Como lançar um valor a receber?', keys: ['receber', 'cliente', 'recebimento', 'entrada', 'salario'],
+    steps: ['Vá em "Contas" e toque em "+ A receber".', 'Preencha valor, nome e data. Pode informar parcelas.', 'Quando o dinheiro cair, toque em "Já recebi".'] },
+  { q: 'Como funcionam o cartão e as parcelas?', keys: ['cartao', 'fatura', 'parcela', 'credito'],
+    steps: ['Ao lançar o gasto, marque "Foi no cartão de crédito" e o número de parcelas.', 'Em "Ajustes", informe o dia em que a fatura fecha e o do vencimento.', 'Quando pagar a fatura, vá em "Contas" e toque em "Paguei a fatura".'] },
+  { q: 'Como criar uma meta e guardar dinheiro?', keys: ['meta', 'guardar', 'investir', 'investimento', 'filho', 'viagem', 'juntar', 'poupar', 'economizar'],
+    steps: ['Vá em "Metas" e, em "Nova meta", escolha o nome.', 'Informe um valor fixo por mês, ou o total e o prazo.', 'Cada vez que guardar, informe o valor e toque em "Guardar".'] },
+  { q: 'Como o app calcula quanto podemos gastar?', keys: ['quanto', 'posso gastar', 'disponivel', 'calculo', 'numero', 'previsao', 'sobra'],
+    steps: ['Saldo de hoje, mais o que há a receber no período.', 'Menos contas a pagar, cartão, mercado e combustível previstos, reserva e metas.', 'O período vai até o fim do mês. Faltando menos de 10 dias, vai até o fim do mês seguinte.', 'No Início, o quadro "Como chegamos nesse número" mostra cada parte.'] },
+  { q: 'Como informar o saldo, a reserva e o mercado do mês?', keys: ['saldo', 'reserva', 'mercado', 'ajustes', 'configurar', 'comecar'],
+    steps: ['Vá em "Ajustes".', 'Preencha o saldo de hoje, a reserva e o gasto mensal com mercado e combustível.', 'Toque em "Salvar". A Casa e a empresa têm ajustes separados: escolha no alto.'] },
+  { q: 'Como mudar os nomes e o da empresa?', keys: ['nome', 'empresa', 'pessoa', 'trocar nome'],
+    steps: ['Vá em "Ajustes", no quadro "Quem usa".', 'Escreva os nomes, o nome da empresa e de quem é este celular.', 'Toque em "Salvar".'] },
+  { q: 'O app avisa antes de uma conta vencer?', keys: ['lembrete', 'aviso', 'avisa', 'agenda', 'notificacao', 'alarme'],
+    steps: ['O app mostra as cores e um alerta quando você o abre. Ele ainda não envia notificação sozinho.', 'Para ser avisado, vá em "Contas" e toque em "Lembrar na agenda". O Google Agenda avisa você.'] },
+  { q: 'O que significam as cores?', keys: ['cor', 'cores', 'vermelho', 'verde', 'amarelo', 'laranja', 'cinza'],
+    steps: ['Verde: faltam mais de 10 dias.', 'Amarelo: faltam de 4 a 10 dias.', 'Laranja: vence hoje ou em até 3 dias.', 'Vermelho: vencida. Cinza: já paga.'] },
+  { q: 'Como fazer uma cópia de segurança?', keys: ['copia', 'backup', 'seguranca', 'perder', 'perdi', 'restaurar', 'trocar de celular'],
+    steps: ['Vá em "Ajustes" e toque em "Baixar cópia". Guarde o arquivo num lugar seguro.', 'Para recuperar, toque em "Restaurar uma cópia" e escolha o arquivo.', 'Os dados ficam só neste celular: apagar os dados do navegador apaga o app.'] },
+  { q: 'Os dois celulares mostram os mesmos dados?', keys: ['compartilhar', 'outro celular', 'dois celulares', 'sincronizar', 'juntos', 'esposa', 'marido'],
+    steps: ['Ainda não. Por enquanto, cada celular guarda os seus próprios lançamentos.', 'Ligar os dois é a próxima etapa do app.'] }
+];
+
+/** Assuntos mais parecidos com a pergunta. */
+export function searchHelp(text) {
+  const t = ' ' + plain(text).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return TOPICS.map((topic) => ({ topic, score: topic.keys.reduce((n, k) => n + (t.includes(' ' + k) ? (k.length > 5 ? 3 : 2) : 0), 0) }))
+    .filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, 3).map((x) => x.topic);
+}

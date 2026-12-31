@@ -2,6 +2,7 @@ import * as C from './calc.js';
 import * as A from './actions.js';
 import * as S from './store.js';
 import { parse, matchItem, plain } from './parse.js';
+import { TOPICS, searchHelp } from './help.js';
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,7 +10,7 @@ const today = () => C.todayISO();
 
 let state;
 let person = S.me();
-const ui = { scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1 };
+const ui = { scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '' };
 
 const company = () => state.settings.company || 'Empresa';
 const scopes = () => ({ casa: 'Casa', mag: company() });
@@ -22,10 +23,13 @@ const readOnly = () => ui.scope === 'mag' && person === 1;
 /** Relê os dados, aplica a mudança, salva e redesenha. */
 function change(fn, msg = '') {
   state = S.load();
-  fn(state);
+  const before = JSON.stringify(state);
+  if (fn(state) === false) return say('Não deu: essa compra está numa fatura já paga. Exclua antes o pagamento da fatura, no Histórico.');
   S.save(state);
+  ui.undo = before;
   ui.msg = msg;
   render();
+  window.scrollTo(0, 0);
 }
 
 // ---------- pedaços de tela ----------
@@ -133,9 +137,9 @@ function viewDues() {
   const limit = C.addDays(C.lastDay(C.addMonths(C.monthOf(today()), 1)), 0);
   const near = (list) => list.filter((x) => x.due <= limit);
   const more = (list) => (list.length > near(list).length ? empty(`Mais ${list.length - near(list).length} nos meses seguintes.`) : '');
-  const series = (item, kind) => item.seriesId ? btn('stop', 'Parar de repetir', `data-id="${item.seriesId}" data-due="${item.due}"`, 'link') : '';
   const actions = (item, kind) => ro ? '' : btn('settle', kind === 'receipt' ? 'Já recebi' : 'Já paguei', `data-kind="${kind}" data-id="${item.id}"`, 'main')
-    + (kind === 'bill' ? calendarLink(item) : '') + btn('del-due', 'Apagar', `data-kind="${kind}" data-id="${item.id}"`, 'link') + series(item, kind);
+    + btn('edit', 'Corrigir ou excluir', `data-type="due" data-kind="${kind}" data-id="${item.id}"`)
+    + (kind === 'bill' ? calendarLink(item) : '');
 
   let html = ro ? '' : `<div class="pair">${btn('new', '+ Conta a pagar', 'data-kind="bill"')}${btn('new', '+ A receber', 'data-kind="receipt"')}</div>`;
   html += card('A pagar', near(bills).length ? near(bills).map((b) => dueRow(b, 'bill', actions(b, 'bill'))).join('') + more(bills) : empty('Nada a pagar até o fim do próximo mês.') + more(bills));
@@ -153,7 +157,8 @@ function viewDues() {
   }
   const done = [...state.bills.map((x) => ({ ...x, kind: 'bill' })), ...state.receipts.map((x) => ({ ...x, kind: 'receipt' }))]
     .filter((x) => x.scope === ui.scope && x.paidOn).sort((a, b) => b.paidOn.localeCompare(a.paidOn)).slice(0, 5);
-  if (done.length) html += card('Já pagas e recebidas', done.map((x) => dueRow(x, x.kind, ro ? '' : btn('undo', 'Desfazer', `data-kind="${x.kind}" data-id="${x.id}"`, 'link'))).join(''));
+  if (done.length) html += card('Já pagas e recebidas', done.map((x) => dueRow(x, x.kind, ro ? '' : btn('undo', x.kind === 'receipt' ? 'Desfazer recebimento' : 'Desfazer pagamento', `data-kind="${x.kind}" data-id="${x.id}"`)
+    + btn('edit', 'Corrigir ou excluir', `data-type="due" data-kind="${x.kind}" data-id="${x.id}"`))).join(''));
   return html;
 }
 
@@ -168,7 +173,7 @@ function viewGoals() {
       ${g.target ? `<p>de ${C.brl(g.target)}${g.deadline ? ` até ${C.monthName(g.deadline)} de ${g.deadline.slice(0, 4)}` : ''}</p><div class="bar"><i style="width:${Math.min(100, saved / g.target * 100)}%"></i></div>` : ''}
       <p><b>${plan}</b></p>
       <form data-form="deposit" data-id="${g.id}"><label>Quanto guardaram<input name="value" inputmode="decimal" value="${pending ? pending.toFixed(2).replace('.', ',') : ''}" required></label><button class="main">Guardar</button></form>
-      ${btn('del-goal', 'Apagar meta', `data-id="${g.id}"`, 'link')}`);
+      ${btn('edit', 'Corrigir ou excluir', `data-type="goal" data-id="${g.id}"`)}`);
   }).join('');
   html += card('Nova meta', `<div class="chips">${['Viagem', 'Outra casa', 'Ações', 'Nosso filho'].map((n) => btn('suggest', n, `data-name="${n}"`)).join('')}</div>
     <form data-form="goal">
@@ -192,19 +197,106 @@ function viewAdd() {
     <p class="muted">Exemplos: "conta de água de 112 reais vence dia 22" ou "gastei 300 no cartão em 3 vezes".</p>
     <div class="pair three">${btn('new', 'Gasto', 'data-kind="expense"')}${btn('new', 'A pagar', 'data-kind="bill"')}${btn('new', 'A receber', 'data-kind="receipt"')}</div>`);
 
-  const mine = state.entries.filter((e) => e.scope === ui.scope)
-    .filter((e) => ui.scope !== 'casa' || ui.filter < 0 || e.who === state.settings.people[ui.filter])
-    .sort((a, b) => b.date.localeCompare(a.date)).slice(0, 10);
-  const filters = ui.scope === 'casa' ? `<div class="pair three">${[-1, 0, 1].map((i) => btn('filter', i < 0 ? 'Todos' : esc(state.settings.people[i]), `data-i="${i}" aria-pressed="${ui.filter === i}"`)).join('')}</div>` : '';
-  const IN = ['entrada', 'recebimento'];
-  html += card('Últimos lançamentos', filters + (mine.length ? mine.map((e) => `<div class="item ${e.who === state.settings.people[1] ? 'her' : ''}">
-      ${line(esc(e.desc), (e.type === 'ajuste' ? (e.value >= 0 ? '+ ' : '− ') : IN.includes(e.type) ? '+ ' : '− ') + C.brl(Math.abs(e.value)))}
-      <div class="line"><span class="muted">${C.dm(e.date)}${e.card ? ' · cartão' : ''} · ${esc(e.who)}</span>${btn('del-entry', 'Apagar', `data-id="${e.id}"`, 'link')}</div></div>`).join('') : empty('Nada lançado ainda.')));
+  const last = latest().slice(0, 3);
+  if (!ui.draft && last.length) html += card('Acabou de lançar', last.map(entryRow).join('') + btn('tab', 'Ver todo o histórico', 'data-tab="historico"'));
   return html;
+}
+
+/** Do mais novo para o mais antigo; no mesmo dia, o último registrado primeiro. */
+const latest = () => state.entries.filter((e) => e.scope === ui.scope).reverse().sort((a, b) => b.date.localeCompare(a.date));
+
+const IN = ['entrada', 'recebimento'];
+function entryRow(e) {
+  const sign = e.type === 'ajuste' ? (e.value >= 0 ? '+ ' : '− ') : IN.includes(e.type) ? '+ ' : '− ';
+  return `<div class="item ${e.who === state.settings.people[1] ? 'her' : ''}">
+    ${line(esc(e.desc), sign + C.brl(Math.abs(e.value)))}
+    <div class="muted">${C.dm(e.date)}${e.card ? ' · cartão' : ''} · ${esc(e.who)}</div>
+    ${readOnly() ? '' : `<div class="actions">${btn('edit', 'Corrigir ou excluir', `data-type="entry" data-id="${e.id}"`)}</div>`}</div>`;
+}
+
+function viewHistory() {
+  const casa = ui.scope === 'casa';
+  const list = latest().filter((e) => !casa || ui.filter < 0 || e.who === state.settings.people[ui.filter]);
+  const filters = casa ? `<div class="pair three">${[-1, 0, 1].map((i) => btn('filter', i < 0 ? 'Todos' : esc(state.settings.people[i]), `data-i="${i}" aria-pressed="${ui.filter === i}"`)).join('')}</div>` : '';
+  return card('Histórico', filters + (list.length ? list.slice(0, 60).map(entryRow).join('') : empty('Nada lançado ainda.'))
+    + (list.length > 60 ? empty('Mostrando os 60 mais recentes.') : ''));
+}
+
+function viewHelp() {
+  const found = ui.question ? searchHelp(ui.question) : [];
+  const topic = (t, open) => `<details ${open ? 'open' : ''}><summary>${t.q}</summary><ol>${t.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
+    ${t.say ? `<p><b>Exemplos do que dizer:</b></p><ul>${t.say.map((x) => `<li>"${x}"</li>`).join('')}</ul>` : ''}</details>`;
+  let html = card('Como podemos ajudar?', `<form data-form="ask"><label>Sua pergunta<input name="q" value="${esc(ui.question)}" placeholder="Como excluir um lançamento?"></label><button class="main">Perguntar</button></form>
+    ${micButton()}<p class="muted">Fale começando com "como" ou "onde".</p>`);
+  if (ui.question) html += card('Resposta', found.length ? found.map((t, i) => topic(t, i === 0)).join('') : empty('Não achei essa resposta. Veja os assuntos abaixo ou pergunte de outro jeito.'));
+  return html + card('Todos os assuntos', TOPICS.map((t) => topic(t)).join(''));
+}
+
+// ---------- corrigir e excluir ----------
+const money = (v) => (v || v === 0 ? v.toFixed(2).replace('.', ',') : '');
+const input = (label, name, value, extra = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${extra}></label>`;
+const editCard = (title, form, extra = '') => card(title, `<form data-form="edit">${form}<div class="pair"><button class="main">Salvar correção</button>${btn('cancel', 'Cancelar')}</div></form>${extra}`, 'confirm');
+const gone = () => card('', empty('Esse item não existe mais.') + btn('cancel', 'Voltar'));
+
+function viewEdit() {
+  const { type, id, kind } = ui.edit;
+  if (type === 'goal') {
+    const g = state.goals.find((x) => x.id === id);
+    if (!g) return gone();
+    return editCard('Corrigir meta', input('Nome', 'name', g.name, 'required maxlength="40"')
+      + input('Quanto queremos juntar', 'target', money(g.target), 'inputmode="decimal"')
+      + input('Até quando', 'deadline', g.deadline || '', 'type="month"')
+      + input('Valor fixo por mês', 'monthly', money(g.monthly), 'inputmode="decimal"')
+      + input('Quanto já tínhamos antes', 'initial', money(g.initial), 'inputmode="decimal"'),
+      btn('remove', 'Excluir (foi engano: o dinheiro volta ao saldo)', 'data-refund="1"', 'danger')
+      + btn('remove', 'Encerrar (o dinheiro já foi usado)', '', 'danger'));
+  }
+  if (type === 'due') {
+    const item = (kind === 'receipt' ? state.receipts : state.bills).find((x) => x.id === id);
+    if (!item) return gone();
+    const series = state.series.find((s) => s.id === item.seriesId);
+    return editCard(kind === 'receipt' ? 'Corrigir valor a receber' : 'Corrigir conta', input('Nome', 'name', item.name, 'required maxlength="60"')
+      + input('Valor', 'value', money(item.value), 'required inputmode="decimal"')
+      + input('Data', 'date', item.due, 'required type="date"')
+      + (series ? '<label class="check"><input type="checkbox" name="following"> Mudar também os próximos meses</label>' : ''),
+      btn('remove', 'Excluir só este', '', 'danger') + (series ? btn('remove', 'Excluir este e os próximos meses', 'data-series="1"', 'danger') : ''));
+  }
+  const e = state.entries.find((x) => x.id === id);
+  if (!e) return gone();
+  const remove = btn('remove', e.refId ? 'Excluir este pagamento' : 'Excluir', '', 'danger');
+  if (e.type === 'ajuste') return card('Ajuste de saldo', line(esc(e.desc), C.brl(e.value)) + empty('Para corrigir o saldo, informe o valor certo em Ajustes.') + remove + btn('cancel', 'Cancelar'), 'confirm');
+  if (e.type === 'fatura') return card('Pagamento de fatura', line(C.dm(e.date), C.brl(e.value)) + empty('Excluir devolve o dinheiro ao saldo e reabre a fatura.') + remove + btn('cancel', 'Cancelar'), 'confirm');
+  if (e.type === 'gasto') {
+    const parcels = A.purchaseParcels(state, e);
+    return editCard('Corrigir gasto', input(parcels > 1 ? 'Valor total da compra' : 'Valor', 'value', money(A.purchaseTotal(state, e)), 'required inputmode="decimal"')
+      + input('Descrição', 'desc', e.desc.replace(/ \(\d+\/\d+\)$/, ''), 'maxlength="60"')
+      + `<label>Categoria<select name="cat">${C.CATS.map((c) => `<option ${c === e.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>`
+      + input('Data', 'date', e.date, 'required type="date"')
+      + (ui.scope === 'casa' ? `<label>Quem<select name="who">${state.settings.people.map((p) => `<option ${p === e.who ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>` : '')
+      + `<label class="check"><input type="checkbox" name="card" ${e.card ? 'checked' : ''}> Foi no cartão de crédito</label>`
+      + input('Parcelas no cartão', 'parcels', parcels, 'type="number" min="1" max="48"'), remove);
+  }
+  return editCard('Corrigir lançamento', `<p>${esc(e.desc)}</p>` + input('Valor', 'value', money(e.value), 'required inputmode="decimal"') + input('Data', 'date', e.date, 'required type="date"'), remove);
+}
+
+function goalDraft(d) {
+  const existing = state.goals.find((g) => g.id === d.goalId);
+  const modes = [['monthly', 'Guardar esse valor todo mês'], ['target', 'É o total que queremos juntar'], ...(existing ? [['deposit', 'Guardei esse valor agora']] : [])];
+  return card('Meta', `<p class="muted">Confira antes de salvar.</p><form data-form="draft">
+    ${existing ? `<p><b>${esc(existing.name)}</b></p>` : input('Nome da meta', 'name', d.name, 'required maxlength="40"')}
+    ${input('Valor', 'value', money(d.value), 'required inputmode="decimal"')}
+    <label>Esse valor é<select name="mode">${modes.map(([k, v]) => `<option value="${k}" ${k === d.mode ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    ${input('Prazo (só para o total)', 'deadline', d.deadline || '', 'type="month"')}
+    <div class="pair"><button class="main">Confirmar</button>${btn('cancel', 'Cancelar')}</div></form>`, 'confirm');
 }
 
 function draftForm() {
   const d = ui.draft;
+  if (d.kind === 'goal') return goalDraft(d);
+  if (d.kind === 'balance' || d.kind === 'reserve') {
+    return card(`${d.kind === 'balance' ? 'Saldo de hoje' : 'Reserva'} · ${esc(scopes()[ui.scope])}`, `<form data-form="draft">${input('Valor', 'value', money(d.value), 'required inputmode="decimal"')}
+      <div class="pair"><button class="main">Confirmar</button>${btn('cancel', 'Cancelar')}</div></form>`, 'confirm');
+  }
   const value = d.value ? d.value.toFixed(2).replace('.', ',') : '';
   const field = (label, html) => `<label>${label}${html}</label>`;
   const title = { expense: 'Gasto', bill: 'Conta a pagar', receipt: 'Conta a receber' }[d.kind];
@@ -250,25 +342,61 @@ function viewSettings() {
 }
 
 function render() {
-  const tabs = [['inicio', 'Início'], ['contas', 'Contas'], ...(ui.scope === 'casa' ? [['metas', 'Metas']] : []), ['lancar', 'Lançar'], ['ajustes', 'Ajustes']];
+  const tabs = [['inicio', 'Início'], ['lancar', 'Lançar'], ['contas', 'Contas'], ...(ui.scope === 'casa' ? [['metas', 'Metas']] : []), ['historico', 'Histórico'], ['ajustes', 'Ajustes'], ['ajuda', 'Ajuda']];
   $('#scopes').innerHTML = Object.entries(scopes()).map(([k, v]) => btn('scope', esc(v), `data-scope="${k}" aria-pressed="${ui.scope === k}"`)).join('');
   $('#tabs').innerHTML = tabs.map(([k, v]) => btn('tab', v, `data-tab="${k}" aria-pressed="${ui.tab === k}"`)).join('');
-  $('#msg').textContent = ui.msg;
+  $('#msg').innerHTML = esc(ui.msg) + (ui.undo ? ' ' + btn('undo-last', 'Desfazer') : '');
   $('#msg').hidden = !ui.msg;
-  $('#view').innerHTML = { inicio: viewHome, contas: viewDues, metas: viewGoals, lancar: viewAdd, ajustes: viewSettings }[ui.tab]();
+  $('#view').innerHTML = ui.edit ? viewEdit()
+    : { inicio: viewHome, contas: viewDues, metas: viewGoals, lancar: viewAdd, historico: viewHistory, ajustes: viewSettings, ajuda: viewHelp }[ui.tab]();
 }
 
 // ---------- ações ----------
-const go = (tab) => { ui.tab = tab; ui.msg = ''; ui.draft = null; render(); window.scrollTo(0, 0); };
-const say = (msg) => { ui.msg = msg; render(); window.scrollTo(0, 0); };
+const reset = () => { ui.msg = ''; ui.undo = null; ui.draft = null; ui.edit = null; };
+const show = () => { render(); window.scrollTo(0, 0); };
+const go = (tab) => { ui.tab = tab; ui.question = ''; reset(); show(); };
+function say(msg) { ui.msg = msg; ui.undo = null; show(); }
+const openEdit = (edit, msg = '') => { reset(); ui.edit = edit; ui.msg = msg; show(); };
+
+/** Pedido de apagar ou corrigir: abre o item, e quem decide é o botão na tela. */
+function findToFix(r) {
+  const hint = 'Confira e toque no botão que quiser.';
+  if (readOnly()) return say('Na empresa você só consulta.');
+  if (r.target === 'goal') {
+    const g = matchItem(state.goals, r.text) || state.goals.at(-1);
+    return g ? openEdit({ type: 'goal', id: g.id }, hint) : say('Não há metas para corrigir.');
+  }
+  if (r.target === 'due') {
+    for (const kind of ['bill', 'receipt']) {
+      const item = matchItem((kind === 'bill' ? state.bills : state.receipts).filter((x) => x.scope === ui.scope), r.text);
+      if (item) return openEdit({ type: 'due', kind, id: item.id }, hint);
+    }
+  }
+  const list = latest();
+  const e = /ultim/.test(r.text) ? state.entries.filter((x) => x.scope === ui.scope).at(-1) : matchItem(list.map((x) => ({ name: x.desc, id: x.id })), r.text);
+  if (e) return openEdit({ type: 'entry', id: e.id }, hint);
+  go('historico');
+  say('Ache o lançamento e toque em "Corrigir ou excluir".');
+}
 
 function understand(text) {
-  ui.text = text;
-  ui.tab = 'lancar';
-  ui.draft = null;
   if (!text.trim()) return say('Escreva ou fale uma frase.');
   const r = parse(text, today());
+  if (r.kind === 'help' || (ui.tab === 'ajuda' && !ui.edit)) { go('ajuda'); ui.question = text; return show(); }
+  reset();
+  ui.text = text;
+  ui.tab = 'lancar';
   if (r.error) return say(r.error);
+  if (r.kind === 'delete') return findToFix(r);
+  if (r.kind === 'goal') {
+    ui.scope = 'casa';
+    const g = r.name ? matchItem(state.goals, plain(r.name)) : null;
+    ui.draft = { ...r, goalId: g?.id };
+    if (!g && r.mode === 'deposit') ui.draft.mode = 'monthly';
+    return show();
+  }
+  if (readOnly()) return say('Na empresa você só consulta. Toque em "Casa" para lançar.');
+  if (r.kind === 'balance' || r.kind === 'reserve') { ui.draft = r; return show(); }
 
   if (r.kind === 'received' || r.kind === 'paid' || (r.kind === 'expense' && r.paid)) {
     const kind = r.kind === 'received' ? 'receipt' : 'bill';
@@ -291,9 +419,7 @@ function understand(text) {
   ui.draft = r.kind === 'expense'
     ? { kind: 'expense', value: r.value, desc: '', cat: r.cat, date: r.date, card: r.card, parcels: r.parcels, who: mentionsPartner(r.text) ? 1 : person }
     : { kind: r.kind, value: r.value, name: r.name, date: r.date, repeat: r.repeat, parcels: r.parcels };
-  ui.msg = '';
-  render();
-  window.scrollTo(0, 0);
+  show();
 }
 
 let recognizer = null;
@@ -316,21 +442,31 @@ function listen() {
 }
 
 const ACTS = {
-  scope: (d) => { ui.scope = d.scope; if (ui.scope === 'mag' && ui.tab === 'metas') ui.tab = 'inicio'; ui.draft = null; ui.msg = ''; render(); window.scrollTo(0, 0); },
+  scope: (d) => { ui.scope = d.scope; if (ui.scope === 'mag' && ui.tab === 'metas') ui.tab = 'inicio'; reset(); show(); },
   tab: (d) => go(d.tab),
   split: () => { ui.showSplit = !ui.showSplit; render(); },
   filter: (d) => { ui.filter = Number(d.i); render(); },
   listen,
   understand: () => understand($('#phrase').value),
-  new: (d) => { ui.tab = 'lancar'; ui.draft = { kind: d.kind, cat: 'Outros', who: person, desc: '', name: '' }; ui.msg = ''; render(); window.scrollTo(0, 0); },
-  cancel: () => { ui.draft = null; render(); },
-  settle: (d) => change((st) => A.settle(st, d.kind, d.id, today(), who()), d.kind === 'receipt' ? 'Recebimento anotado.' : 'Conta marcada como paga.'),
+  new: (d) => { reset(); ui.tab = 'lancar'; ui.draft = { kind: d.kind, cat: 'Outros', who: person, desc: '', name: '' }; show(); },
+  cancel: () => { reset(); show(); },
+  edit: (d) => openEdit({ type: d.type, id: d.id, kind: d.kind }),
+  'undo-last': () => { const data = JSON.parse(ui.undo); S.save(data); state = data; say('Desfeito.'); },
+  settle: (d) => change((st) => { A.settle(st, d.kind, d.id, today(), who()); }, d.kind === 'receipt' ? 'Recebimento anotado.' : 'Conta marcada como paga.'),
   undo: (d) => change((st) => A.unsettle(st, d.kind, d.id), 'Desfeito.'),
-  invoice: (d) => { if (confirm('Marcar esta fatura como paga?')) change((st) => A.payInvoice(st, ui.scope, d.due, today(), who()), 'Fatura paga.'); },
-  stop: (d) => { if (confirm('Apagar este mês e os próximos?')) change((st) => A.stopSeries(st, d.id, d.due), 'Não vai mais repetir.'); },
-  'del-due': (d) => { if (confirm('Apagar este item?')) change((st) => A.removeDue(st, d.kind, d.id), 'Apagado.'); },
-  'del-entry': (d) => { if (confirm('Apagar este lançamento? Parcelas da mesma compra saem juntas.')) change((st) => A.removeEntry(st, d.id), 'Apagado.'); },
-  'del-goal': (d) => { if (confirm('Apagar esta meta? O dinheiro já guardado continua fora do saldo.')) change((st) => A.removeGoal(st, d.id), 'Meta apagada.'); },
+  invoice: (d) => { if (confirm('Marcar esta fatura como paga?')) change((st) => { A.payInvoice(st, ui.scope, d.due, today(), who()); }, 'Fatura paga.'); },
+  remove: (d) => {
+    const { type, id, kind } = ui.edit;
+    if (!confirm('Tem certeza?')) return;
+    const series = d.series ? state.bills.concat(state.receipts).find((x) => x.id === id) : null;
+    ui.edit = null;
+    change((st) => {
+      if (type === 'goal') return A.removeGoal(st, id, !!d.refund);
+      if (type === 'entry') return A.removeEntry(st, id);
+      if (series) A.stopSeries(st, series.seriesId, series.due);
+      return A.removeDue(st, kind, id);
+    }, 'Excluído.');
+  },
   suggest: (d) => { $('#goal-name').value = d.name; $('#goal-name').focus(); },
   export: () => {
     const a = document.createElement('a');
@@ -351,11 +487,50 @@ function amount(f, name, { required = false, negative = false } = {}) {
 }
 
 const FORMS = {
+  ask(f) { ui.question = f.get('q').trim(); show(); },
+  edit(f) {
+    const { type, id, kind } = ui.edit;
+    if (type === 'goal') {
+      const data = { name: f.get('name').trim(), target: amount(f, 'target'), deadline: f.get('deadline'), monthly: amount(f, 'monthly'), initial: amount(f, 'initial') };
+      if (!data.monthly && !(data.target && data.deadline)) throw new Error('Informe o alvo e o prazo, ou um valor fixo por mês.');
+      ui.edit = null;
+      return change((st) => A.editGoal(st, id, data), 'Meta corrigida.');
+    }
+    const value = amount(f, 'value', { required: true });
+    const date = f.get('date');
+    if (type === 'due') {
+      const data = { name: f.get('name').trim(), value, due: date };
+      ui.edit = null;
+      return change((st) => A.editDue(st, kind, id, data, f.has('following')), 'Corrigido.');
+    }
+    const e = state.entries.find((x) => x.id === id);
+    ui.edit = null;
+    if (e.type !== 'gasto') return change((st) => A.editMovement(st, id, { value, date }), 'Corrigido.');
+    const cat = f.get('cat');
+    const data = { scope: e.scope, value, cat, desc: f.get('desc').trim() || cat, date, card: f.has('card'), parcels: Number(f.get('parcels')), who: f.get('who') || e.who };
+    return change((st) => A.editExpense(st, id, data), 'Corrigido.');
+  },
   draft(f) {
     const d = ui.draft;
     const scope = ui.scope;
     const value = amount(f, 'value', { required: true });
     const date = f.get('date');
+    if (d.kind === 'goal') {
+      const mode = f.get('mode');
+      const deadline = f.get('deadline');
+      const old = state.goals.find((g) => g.id === d.goalId);
+      if (mode === 'target' && !deadline && !old?.deadline) throw new Error('Para um total, informe também o prazo.');
+      const name = old ? old.name : f.get('name').trim();
+      ui.draft = null; ui.text = '';
+      if (mode === 'deposit') return change((st) => A.deposit(st, old.id, value, today(), who()), `Guardado em ${name}.`);
+      const data = { name, initial: old?.initial || 0, monthly: mode === 'monthly' ? value : null, target: mode === 'target' ? value : old?.target, deadline: deadline || old?.deadline };
+      ui.tab = 'metas';
+      return change((st) => (old ? A.editGoal(st, old.id, data) : A.addGoal(st, data, today())), old ? 'Meta atualizada.' : 'Meta criada.');
+    }
+    if (d.kind === 'balance' || d.kind === 'reserve') {
+      ui.draft = null; ui.text = '';
+      return change((st) => { if (d.kind === 'balance') A.setBalance(st, scope, value, today(), who()); else st.settings[scope].reserve = value; }, 'Salvo.');
+    }
     if (d.kind === 'expense') {
       const cat = f.get('cat');
       const data = { scope, value, cat, desc: f.get('desc').trim() || cat, date, card: f.has('card'), parcels: Number(f.get('parcels')), who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };

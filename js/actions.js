@@ -93,12 +93,56 @@ export function transfer(st, value, date, who) {
   st.entries.push({ id: uid(), pair, scope: 'casa', type: 'entrada', value, desc: 'Retirada da empresa', date, who });
 }
 
+/** Parcelas de uma mesma compra no cartão andam juntas. */
+const purchase = (st, e) => st.entries.filter((x) => x.id === e.id || (e.group && x.group === e.group));
+
+/** Devolve false se a compra já está numa fatura paga. */
 export function removeEntry(st, id) {
   const e = st.entries.find((x) => x.id === id);
-  if (!e) return;
-  if (e.refId) { unsettle(st, e.type === 'recebimento' ? 'receipt' : 'bill', e.refId); return; }
+  if (!e) return false;
+  if (e.refId) { unsettle(st, e.type === 'recebimento' ? 'receipt' : 'bill', e.refId); return true; }
   if (e.type === 'fatura') st.entries.forEach((x) => { if (x.paidBy === id) { x.paid = false; delete x.paidBy; } });
-  st.entries = st.entries.filter((x) => x.id !== id && !(e.pair && x.pair === e.pair) && !(e.group && x.group === e.group));
+  const group = purchase(st, e);
+  if (group.some((x) => x.paid)) return false;
+  st.entries = st.entries.filter((x) => !group.includes(x) && !(e.pair && x.pair === e.pair));
+  return true;
+}
+
+/** Refaz o gasto com os dados corrigidos. O valor é o total da compra. */
+export function editExpense(st, id, data) {
+  if (!removeEntry(st, id)) return false;
+  addExpense(st, data);
+  return true;
+}
+
+export const purchaseTotal = (st, e) => round(purchase(st, e).reduce((t, x) => t + x.value, 0));
+export const purchaseParcels = (st, e) => purchase(st, e).length;
+
+/** Corrige valor e data de um pagamento, recebimento, retirada ou dinheiro guardado. */
+export function editMovement(st, id, { value, date }) {
+  const e = st.entries.find((x) => x.id === id);
+  if (!e) return;
+  st.entries.filter((x) => x === e || (e.pair && x.pair === e.pair)).forEach((x) => { x.value = value; x.date = date; });
+  if (e.refId) {
+    const item = listOf(st, e.type === 'recebimento' ? 'receipt' : 'bill').find((x) => x.id === e.refId);
+    if (item) { item.value = value; item.paidOn = date; }
+  }
+}
+
+/** following: aplica nome, valor e dia também aos próximos meses em aberto. */
+export function editDue(st, kind, id, { name, value, due }, following) {
+  const list = listOf(st, kind);
+  const item = list.find((x) => x.id === id);
+  if (!item) return;
+  const before = item.due;
+  Object.assign(item, { name, value, due });
+  st.entries.filter((e) => e.refId === id).forEach((e) => { e.value = value; e.desc = name; });
+  const series = following && st.series.find((s) => s.id === item.seriesId);
+  if (!series) return;
+  const day = Number(due.slice(8, 10));
+  Object.assign(series, { name, value, day });
+  list.filter((x) => x.seriesId === series.id && x !== item && !x.paidOn && x.due > before)
+    .forEach((x) => Object.assign(x, { name, value, due: dayInMonth(monthOf(x.due), day) }));
 }
 
 export function removeDue(st, kind, id) {
@@ -119,5 +163,15 @@ export function deposit(st, goalId, value, date, who) {
   st.entries.push({ id: uid(), scope: 'casa', type: 'aporte', goalId, value, desc: `Guardado: ${g.name}`, date, who });
 }
 
-/** Apaga a meta. O que foi guardado continua fora do saldo. */
-export function removeGoal(st, id) { st.goals = st.goals.filter((g) => g.id !== id); }
+export function editGoal(st, id, { name, target, deadline, monthly, initial }) {
+  const g = st.goals.find((x) => x.id === id);
+  if (!g) return;
+  Object.assign(g, { name, target: target || null, deadline: deadline || null, monthly: monthly || null, initial: initial || 0 });
+  st.entries.filter((e) => e.goalId === id).forEach((e) => { e.desc = `Guardado: ${name}`; });
+}
+
+/** refund: a meta foi um engano, o dinheiro volta ao saldo. Sem refund, ele já foi usado. */
+export function removeGoal(st, id, refund) {
+  st.goals = st.goals.filter((g) => g.id !== id);
+  if (refund) st.entries = st.entries.filter((e) => e.goalId !== id);
+}

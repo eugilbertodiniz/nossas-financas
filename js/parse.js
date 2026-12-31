@@ -9,6 +9,12 @@ const MONTHS = ['janeiro', 'fevereiro', 'marco', 'abril', 'maio', 'junho', 'julh
 const expandThousands = (s) => s.replace(/(?:(\d+)\s*)?\bmil\b(?:\s+e\s+(\d{1,3})\b(?!\s*centavos))?/g,
   (_, a, b) => String(Number(a || 1) * 1000 + Number(b || 0)));
 
+const UNITS = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, sessenta: 60, setenta: 70, oitenta: 80, noventa: 90, cem: 100, cento: 100, duzentos: 200, trezentos: 300, quatrocentos: 400, quinhentos: 500, seiscentos: 600, setecentos: 700, oitocentos: 800, novecentos: 900 };
+const WORD = '(?:' + Object.keys(UNITS).join('|') + ')';
+/** "cento e cinquenta reais" vira "150 reais". Só antes de "reais", para não confundir "um lanche". */
+const spelled = (s) => s.replace(new RegExp(`\\b(${WORD}(?:\\s+e\\s+${WORD})*)(?=\\s+(?:reais|real|conto))`, 'g'),
+  (m) => String(m.split(/\s+e\s+/).reduce((t, w) => t + UNITS[w], 0)));
+
 function money(s) {
   const cents = s.match(/(\d+) reais e (\d{1,2}) centavos/);
   if (cents) return Number(cents[1]) + Number(cents[2]) / 100;
@@ -69,8 +75,17 @@ const NAMES = [['agua', 'Conta de água'], ['luz', 'Conta de luz'], ['internet',
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function parse(raw, today) {
-  let s = expandThousands(plain(raw));
-  if (/\bguardei\b|\binvesti\b|\bapliquei\b/.test(s)) return { error: 'Para guardar dinheiro numa meta, use o botão "Guardar" na aba Metas.' };
+  let s = expandThousands(spelled(plain(raw))).trim();
+  if (/^(como|onde|o que|por que|para que|posso|da para|consigo|ajuda|me ajud|me explic|explic|quero saber)/.test(s) || s.endsWith('?')) return { kind: 'help', text: s };
+  if (/\b(apag(ar|a|ue)|exclu(ir|i|a)|cancel(ar|a|e)|desfaz(er)?|desfaca|remov(er|e|a)|corrig(ir|e)|corrija|errei)\b/.test(s)) {
+    return { kind: 'delete', text: s, target: /\bmeta\b/.test(s) ? 'goal' : /\bconta\b|boleto|receb/.test(s) ? 'due' : 'entry' };
+  }
+  if (/\bsaldo\b/.test(s) || /^(a )?(minha |nossa )?reserva\b/.test(s)) {
+    const value = money(s);
+    if (!(value >= 0)) return { error: 'Diga o valor. Exemplo: "meu saldo é 3.000 reais".' };
+    return { kind: /\bsaldo\b/.test(s) ? 'balance' : 'reserve', value };
+  }
+  if (/\bmetas?\b|\bguard(ar|ei|amos|a|e)\b|\binvest(i|ir|imos|e)\b|\bapliqu|\bjuntar\b|\beconomiz|\bpoup(ar|ei)\b/.test(s)) return parseGoal(s, today);
 
   let parcels = 1;
   const p = s.match(/\b(?:em\s+)?(\d{1,2})\s*(?:x\b|vezes|parcelas)/);
@@ -114,6 +129,36 @@ export function parse(raw, today) {
     cat: hit ? hit[0] : 'Outros',
     card: /cartao|no credito/.test(s) || parcels > 1
   };
+}
+
+const GOAL_NAMES = [[/filh|bebe|crianca/, 'Nosso filho'], [/viagem|viajar/, 'Viagem'], [/casa|imovel|apartamento/, 'Outra casa'], [/\bacoes\b|\bacao\b|bolsa/, 'Ações'], [/carro|veiculo/, 'Carro'], [/emergencia/, 'Emergência'], [/casamento/, 'Casamento']];
+
+function goalDeadline(s, today) {
+  const span = s.match(/\b(?:daqui(?: a)?|em|durante)\s+(\d{1,2})\s+(anos?|meses|mes)\b/);
+  if (span) return { deadline: addMonths(monthOf(today), Number(span[1]) * (span[2].startsWith('ano') ? 12 : 1)), rest: s.replace(span[0], ' ') };
+  const until = s.match(new RegExp('\\bate\\s+(?:o fim de\\s+)?(' + MONTHS.join('|') + ')?(?:\\s*(?:de\\s+)?(\\d{4}))?'));
+  if (until && (until[1] || until[2])) {
+    const month = until[1] ? MONTHS.indexOf(until[1]) + 1 : 12;
+    let ym = `${until[2] || today.slice(0, 4)}-${String(month).padStart(2, '0')}`;
+    if (!until[2] && ym < monthOf(today)) ym = addMonths(ym, 12);
+    return { deadline: ym, rest: s.replace(until[0], ' ') };
+  }
+  return { deadline: '', rest: s };
+}
+
+function parseGoal(s, today) {
+  const { deadline, rest } = goalDeadline(s, today);
+  const value = money(rest);
+  const known = GOAL_NAMES.find(([re]) => re.test(rest));
+  let name = known ? known[1] : '';
+  if (!name) {
+    const m = rest.match(/\b(?:meta|para|pra)\s+(?:(?:de|do|da|para|pra|o|a|nosso|nossa)\s+)*(?!r\$|\d|de\b|reais)([a-z]{3,})/);
+    if (m) name = cap(m[1]);
+  }
+  const mode = /guardei|\binvesti\b|apliquei|poupei|economizei|guardamos/.test(s) ? 'deposit'
+    : /por mes|todo mes|mensal|cada mes/.test(s) ? 'monthly'
+      : deadline || /juntar|total|alvo/.test(s) || value >= 3000 ? 'target' : 'monthly';
+  return { kind: 'goal', name, value: value > 0 ? value : null, mode, deadline };
 }
 
 const STOP = new Set(['conta', 'de', 'da', 'do', 'das', 'dos', 'para', 'com', 'cliente', 'parcela', 'recebimento']);

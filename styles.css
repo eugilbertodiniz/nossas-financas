@@ -16,8 +16,8 @@ button.alert { justify-content: flex-start; text-align: left; border-color: #B42
 button.alert.warn { border-color: #B93815; background: #FFF6ED; color: #7A2710; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .pair.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-nav { display: flex; gap: 4px; margin: 10px 0 14px; padding: 4px; border-radius: 12px; background: #E3E6E1; }
-nav button { flex: 1; min-width: 0; padding: 0 2px; border: 0; background: none; color: var(--ink); font-size: 14px; }
+nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 10px 0 14px; padding: 4px; border-radius: 12px; background: #E3E6E1; }
+nav button { min-width: 0; padding: 0 2px; border: 0; background: none; color: var(--ink); font-size: 14px; }
 nav button[aria-pressed="true"] { background: #fff; color: var(--brand); }
 #view { display: flex; flex-direction: column; gap: 14px; }
 #msg { margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: #FFF4D6; color: #5C3B00; font-weight: 600; }
@@ -54,3 +54,9 @@ label { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-
 label.check { flex-direction: row; align-items: center; min-height: 44px; gap: 10px; }
 label.check input { width: 22px; height: 22px; }
 input, select, textarea { width: 100%; min-height: 46px; padding: 8px 12px; border: 2px solid #8A948E; border-radius: 10px; background: #fff; color: var(--ink); font: 17px system-ui, sans-serif; }
+button.danger { border-color: #B42318; color: #B42318; }
+#msg button { min-height: 40px; margin-left: 8px; }
+details { border-bottom: 1px solid #E3E6E1; padding-bottom: 8px; }
+summary { min-height: 40px; display: flex; align-items: center; font-weight: 700; cursor: pointer; }
+ol, ul { margin: 6px 0; padding-left: 22px; }
+li { margin-bottom: 6px; }
