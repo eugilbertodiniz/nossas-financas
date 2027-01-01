@@ -138,30 +138,51 @@ export function available(st, scope, today) {
 /** Contas que se repetem ainda não criadas (o app cria só alguns meses à frente). */
 const repeating = (st, scope, kind, ym) => sum(st.series.filter((x) => x.scope === scope && x.kind === kind && ym > x.generatedUntil));
 
-/** Cada mês sozinho: o que entra e o que sai nele. Não acumula e não inclui o saldo. */
-function forecastMonth(st, scope, ym, now) {
+/**
+ * Competência: tudo o que é do mês, já pago ou não. Conta vale no mês do vencimento
+ * e compra no cartão no mês em que a fatura vence. Done = já pago ou recebido.
+ */
+export function items(st, scope, ym) {
   const inMonth = (d) => monthOf(d) === ym;
-  const income = round(sum(openReceipts(st, scope).filter((r) => inMonth(r.due))) + repeating(st, scope, 'receipt', ym));
-  const goals = goalsFor(st, scope, ym, now);
-  const out = round(sum(openBills(st, scope).filter((b) => inMonth(b.due))) + repeating(st, scope, 'bill', ym)
-    + sum(openCard(st, scope).filter((e) => inMonth(e.invoice)))
-    + st.settings[scope].budget + goals);
-  return { ym, income, out, goals, value: round(income - out) };
+  const mine = st.entries.filter((e) => e.scope === scope);
+  const due = (list) => list.filter((x) => x.scope === scope && inMonth(x.due))
+    .map((x) => ({ value: x.value, desc: x.name, cat: x.cat, sub: x.sub, done: !!x.paidOn }));
+  const income = [...due(st.receipts), ...mine.filter((e) => e.type === 'entrada' && inMonth(e.date)).map((e) => ({ value: e.value, desc: e.desc, done: true }))];
+  const out = [...due(st.bills), ...mine.filter((e) => e.type === 'gasto' && inMonth(e.card ? e.invoice : e.date))
+    .map((e) => ({ value: e.value, desc: e.desc, cat: e.cat, sub: e.sub, done: !e.card || !!e.paid }))];
+  const withdrawn = sum(mine.filter((e) => e.type === 'pagamento' && e.pair && inMonth(e.date)));
+  const saved = sum(mine.filter((e) => e.type === 'aporte' && inMonth(e.date)));
+  return { income, out, withdrawn, saved };
 }
 
+/** Os números de um mês. Nos meses de hoje em diante entram o mercado previsto e as metas. */
+export function month(st, scope, ym, today) {
+  const now = monthOf(today);
+  const it = items(st, scope, ym);
+  const income = round(sum(it.income) + repeating(st, scope, 'receipt', ym));
+  const paid = round(sum(it.out.filter((x) => x.done)) + it.withdrawn);
+  const open = round(sum(it.out.filter((x) => !x.done)) + repeating(st, scope, 'bill', ym));
+  const budget = ym < now ? 0 : round(Math.max(0, st.settings[scope].budget - (ym === now ? spentIn(st, scope, ym, true) : 0)));
+  const goals = round(it.saved + (ym < now ? 0 : goalsFor(st, scope, ym, now)));
+  const first = `${ym}-01`;
+  const late = ym !== now ? 0 : round(sum(openBills(st, scope).filter((b) => b.due < first)) + sum(openCard(st, scope).filter((e) => e.invoice < first)));
+  const out = round(paid + open + budget + goals);
+  return { ym, income, paid, open, budget, goals, late, out, value: round(income - out) };
+}
+
+/** Cada mês sozinho, a partir do mês atual. Não acumula e não inclui o saldo. */
 export function forecast(st, scope, today, months = 3) {
-  const first = monthOf(horizon(today));
-  return Array.from({ length: months }, (_, i) => forecastMonth(st, scope, addMonths(first, i), monthOf(today)));
+  return Array.from({ length: months }, (_, i) => month(st, scope, addMonths(monthOf(today), i), today));
 }
 
-/** Depois dos 12 meses: só os meses em que há algo agendado, até 2030 ou mais longe. */
+/** Depois dos 12 meses: só os meses em que há algo agendado. */
 export function scheduledLater(st, scope, today) {
-  const last = addMonths(monthOf(horizon(today)), 11);
+  const last = addMonths(monthOf(today), 11);
   const created = addMonths(monthOf(today), 5); // até aqui o app cria sozinho as contas que se repetem
   const dates = [...openBills(st, scope), ...openReceipts(st, scope)]
     .filter((x) => !x.seriesId || monthOf(x.due) > created).map((x) => x.due)
     .concat(openCard(st, scope).map((e) => e.invoice));
-  return [...new Set(dates.map(monthOf))].filter((ym) => ym > last).sort().map((ym) => forecastMonth(st, scope, ym, monthOf(today)));
+  return [...new Set(dates.map(monthOf))].filter((ym) => ym > last).sort().map((ym) => month(st, scope, ym, today));
 }
 
 // ---------- gráficos ----------
@@ -181,21 +202,18 @@ const groupBy = (list, name) => {
 };
 
 /**
- * DRE simples de um mês, pelo dinheiro que entrou e saiu (cartão conta no mês da compra).
- * Fora das despesas: pagamento de fatura, ajuste de saldo, retirada para casa e dinheiro de metas.
+ * DRE simples de um mês, por competência (o mesmo critério do quadro do mês).
+ * Fora das despesas: ajuste de saldo, retirada para casa e dinheiro de metas.
  */
 export function dre(st, scope, ym) {
-  const list = st.entries.filter((e) => e.scope === scope && monthOf(e.date) === ym);
-  const earned = list.filter((e) => e.type === 'entrada' || e.type === 'recebimento');
-  const spent = list.filter((e) => e.type === 'gasto' || (e.type === 'pagamento' && !e.pair))
-    .map((e) => ({ value: e.value, ...kindOfEntry(e, scope) }));
+  const it = items(st, scope, ym);
+  const spent = it.out.map((x) => ({ value: x.value, ...kindOfEntry(x, scope) }));
   const groups = groupBy(spent, (x) => x.cat).map((g) => ({ ...g, subs: groupBy(spent.filter((x) => x.cat === g.label), (x) => x.sub) }));
-  const income = sum(earned);
+  const income = sum(it.income);
   const out = sum(spent);
-  const withdrawn = sum(list.filter((e) => e.type === 'pagamento' && e.pair));
-  const saved = sum(list.filter((e) => e.type === 'aporte'));
+  const { withdrawn, saved } = it;
   return {
-    ym, income, incomeLines: groupBy(earned, (e) => e.desc.replace(/ \(\d+\/\d+\)$/, '')),
+    ym, income, incomeLines: groupBy(it.income, (x) => x.desc.replace(/ \(\d+\/\d+\)$/, '')),
     out, groups, result: round(income - out), withdrawn, saved, left: round(income - out - withdrawn - saved)
   };
 }

@@ -1,6 +1,6 @@
 // Entende frases simples em português, sem inteligência artificial paga.
 import { addDays, addMonths, dayInMonth, daysBetween, daysInMonth, monthOf, toNumber } from './calc.js';
-import { classify } from './cats.js';
+import { classify, label } from './cats.js';
 
 export const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -70,6 +70,10 @@ const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const BILL_WORDS = /\bvenc|\ba pagar\b|boleto|fatura|\bconta de\b/;
 const WILL_RECEIVE = /\breceber(emos|ei|a|ao)?\b|recebimento|(?<!a gente )\b(vai|vao) (me |nos )?pagar\b|\b(vai|vao) (entrar|cair)\b|\b(vamos|vou|vai) ganhar\b|\b(entra|cai) (no )?dia\b/;
 const GOT = /\b(recebi|recebemos|recebeu|receberam|recebo|recebe|ganhei|ganhamos|ganhou|entrou|entraram|caiu|cairam)\b|\b(me|nos) (pagou|pagaram)\b|\bpagou a gente\b/;
+// Gasto que ainda vai acontecer vira conta a pagar.
+const DUE_WORDS = /\bvenc|\ba pagar\b|tenho que pagar|preciso pagar/;
+const SCHEDULE = /\b(vou|vamos|vai|iremos) pagar\b|\bagend|\bprogramar?\b|lembr\w* de pagar|todo mes|todo dia \d|todos os meses|mensal|cada mes|\bprestacao\b|\bparcela\b|\bboleto\b/;
+const ALREADY = /\b(gastei|gastamos|gastou|paguei|pagou|comprei|compramos|comprou|abasteci|abastecemos|ontem|anteontem)\b/;
 const SOURCES = [['salario', 'Salário'], ['aluguel', 'Aluguel'], ['comissao', 'Comissão'], ['pro[- ]?labore', 'Pró-labore']];
 function incomeName(s) {
   const hit = SOURCES.find(([k]) => new RegExp('\\b' + k + '\\b').test(s));
@@ -96,14 +100,15 @@ export function parse(raw, today, scope = 'casa') {
   if (/\bmetas?\b|\bguard(ar|ei|amos|a|e)\b|\binvest(i|ir|imos|e)\b|\bapliqu|\bjuntar\b|\beconomiz|\bpoup(ar|ei)\b/.test(s)) return parseGoal(s, today);
 
   let parcels = 1;
-  const p = s.match(/\b(?:em\s+)?(\d{1,2})\s*(?:x\b|vezes|parcelas)/);
+  const p = s.match(/\b(?:em\s+)?(\d{1,3})\s*(?:x\b|vezes|parcelas)/);
   if (p) { parcels = Number(p[1]); s = s.replace(p[0], ' '); }
 
   // "Recebemos" serve para ontem e para o dia 20: quem decide é a data.
   const later = got && /\breceb(o|e|emos|em)\b/.test(s) && findDate(s, today, true).date > today;
   const isReceive = willReceive || later;
   const received = got && !later;
-  const isBill = !isReceive && /\bvenc|\ba pagar\b|tenho que pagar|preciso pagar/.test(s);
+  const isBill = !isReceive && (DUE_WORDS.test(s) || (!received && !ALREADY.test(s) && !/cartao|no credito/.test(s)
+    && (SCHEDULE.test(s) || findDate(s, today, true).date > today)));
   const future = isReceive || isBill;
 
   const found = findDate(s, today, future);
@@ -114,11 +119,11 @@ export function parse(raw, today, scope = 'casa') {
   if (future) {
     if (!found.date) return { error: isReceive ? 'Diga o dia. Exemplo: "vamos receber 2 mil dia 20 de janeiro".' : 'Diga o dia. Exemplo: "vence dia 22 de janeiro".' };
     if (!hasValue) return { error: 'Diga também o valor. Exemplo: "112 reais".' };
-    const out = { kind: isReceive ? 'receipt' : 'bill', name: isReceive ? incomeName(s) : '', value, date: found.date, parcels, repeat: /todo mes|mensal/.test(s) };
+    const out = { kind: isReceive ? 'receipt' : 'bill', name: isReceive ? incomeName(s) : '', value, date: found.date, parcels, repeat: /todo mes|todo dia \d|todos os meses|mensal|cada mes/.test(s) };
     if (!isReceive) {
       const { cat, sub } = classify(found.rest, scope);
       const hit = NAMES.find(([k]) => new RegExp('\\b' + k + '\\b').test(s));
-      Object.assign(out, { cat, sub, name: hit ? hit[1] : sub !== 'Outros' ? sub : 'Conta' });
+      Object.assign(out, { cat, sub, name: hit && cat !== 'Moto' && cat !== 'Carro' ? hit[1] : cat === 'Outros' ? 'Conta' : label(cat, sub) });
     }
     return out;
   }

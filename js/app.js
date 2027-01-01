@@ -2,7 +2,7 @@ import * as C from './calc.js';
 import * as A from './actions.js';
 import * as S from './store.js';
 import { parse, matchItem, plain } from './parse.js';
-import { TREE } from './cats.js';
+import { TREE, label } from './cats.js';
 import { TOPICS, searchHelp } from './help.js';
 import * as R from './remote.js';
 import { syncOnce } from './sync.js';
@@ -13,7 +13,7 @@ const today = () => C.todayISO();
 
 let state;
 let person = S.me();
-const ui = { dreMonth: 0, scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '', sync: '' };
+const ui = { month: 0, dreMonth: 0, scope: 'casa', tab: 'inicio', draft: null, msg: '', text: '', showSplit: false, filter: -1, edit: null, undo: null, question: '', sync: '' };
 
 const company = () => state.settings.company || 'Empresa';
 const scopes = () => ({ casa: 'Casa', mag: company() });
@@ -28,6 +28,7 @@ function change(fn, msg = '') {
   state = S.load();
   const before = JSON.stringify(state);
   if (fn(state) === false) return say('Não deu: essa compra está numa fatura já paga. Exclua antes o pagamento da fatura, no Histórico.');
+  if (A.postpone(state, today())) msg = 'A data é no futuro: guardei em Contas (a pagar ou a receber).';
   S.save(state);
   syncSoon();
   ui.undo = before;
@@ -68,10 +69,13 @@ async function sync() {
   try {
     const touched = await syncOnce({ api: R.api, load: S.load, save: S.save, meta, role: s.role });
     ui.sync = `Celulares ligados · atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
-    if (touched) {
-      state = S.load();
+    // Só depois de receber o que há no banco: assim uma correção feita lá não se perde.
+    const data = S.load();
+    const moved = A.tidy(data, today());
+    if (moved) { S.save(data); syncSoon(); }
+    if (touched || moved) {
+      state = data;
       ui.undo = null; // desfazer agora passaria por cima do que veio do outro celular
-      if (A.materialize(state, today())) S.save(state);
       if (!ui.draft && !ui.edit && !typing()) render();
     }
   } catch (e) {
@@ -154,6 +158,7 @@ function viewHome() {
   if (!started) {
     html += card('Comece por aqui', `<p>Informe o saldo de hoje, para o app fazer a conta certa.</p>${readOnly() ? '' : btn('tab', 'Informar saldo', 'data-tab="ajustes"', 'primary')}`, 'start');
   }
+  html += monthCard();
   html += `<section class="hero ${a.total < 0 ? 'bad' : ''}"><div>${label}</div><div class="big">${C.brl(a.total)}</div>
     <div>${a.total < 0 ? 'Vamos segurar os gastos e rever as contas juntos.' : `Cerca de ${C.brl(a.perDay)} por dia.`}</div></section>`;
   if (!readOnly()) html += micButton();
@@ -178,6 +183,21 @@ function viewHome() {
 
   html += forecastCard();
   return html;
+}
+
+/** O mês por competência: quanto falta pagar e quanto sobra no mês. */
+function monthCard() {
+  const ym = C.addMonths(C.monthOf(today()), ui.month);
+  const m = C.month(state, ui.scope, ym, today());
+  return card(`Competência · ${C.monthName(ym)} de ${ym.slice(0, 4)}`,
+    `<div class="pair"><div><span class="muted">Falta pagar</span><div class="big dark">${C.brl(m.open + m.late)}</div></div>
+      <div><span class="muted">Saldo do mês</span><div class="big dark ${m.value < 0 ? 'neg' : ''}">${C.brl(m.value)}</div></div></div>`
+    + line('Entra no mês', C.brl(m.income)) + line('Já pago', C.brl(m.paid)) + line('A pagar no mês', C.brl(m.open))
+    + (m.late ? line('Atrasado de meses anteriores', C.brl(m.late), 'neg') : '')
+    + (m.budget ? line('Mercado e combustível previstos', C.brl(m.budget)) : '')
+    + (m.goals ? line('Metas do mês', C.brl(m.goals)) : '')
+    + empty('Saldo do mês é o que entra menos o que sai neste mês, sem o dinheiro que já estava na conta.')
+    + `<div class="pair">${btn('month', '‹ Mês anterior', 'data-step="-1"')}${btn('month', 'Mês seguinte ›', 'data-step="1"')}</div>`, 'comp');
 }
 
 /** 3 meses; com o botão, os 12 meses e o que estiver agendado para depois. */
@@ -221,8 +241,9 @@ function viewDues() {
   const receipts = C.openReceipts(state, ui.scope);
   const bills = C.openBills(state, ui.scope);
   const limit = C.addDays(C.lastDay(C.addMonths(C.monthOf(today()), 1)), 0);
-  const near = (list) => list.filter((x) => x.due <= limit);
-  const more = (list) => (list.length > near(list).length ? empty(`Mais ${list.length - near(list).length} nos meses seguintes.`) : '');
+  const near = (list) => (ui.allDues ? list : list.filter((x) => x.due <= limit));
+  const hidden = (list) => list.filter((x) => x.due > limit).length;
+  const more = (list) => (hidden(list) ? btn('all-dues', ui.allDues ? 'Mostrar só os próximos' : `Ver também os ${hidden(list)} dos meses seguintes`) : '');
   const actions = (item, kind) => ro ? '' : btn('settle', kind === 'receipt' ? 'Já recebi' : 'Já paguei', `data-kind="${kind}" data-id="${item.id}"`, 'main')
     + btn('edit', 'Corrigir ou excluir', `data-type="due" data-kind="${kind}" data-id="${item.id}"`)
     + (kind === 'bill' ? calendarLink(item) : '');
@@ -396,7 +417,7 @@ function dreCard() {
   if (!d.income && !d.out && !d.withdrawn && !d.saved) {
     body += empty('Nada lançado neste mês.');
   } else {
-    body += row(casa ? 'Entrou' : 'Receita', d.income, 'total') + d.incomeLines.map((x) => row(esc(x.label), x.value, 'sub')).join('');
+    body += row(casa ? 'Entra' : 'Receita', d.income, 'total') + d.incomeLines.map((x) => row(esc(x.label), x.value, 'sub')).join('');
     if (!casa) body += row('− Impostos', taxTotal, 'total', true) + taxes.map((g) => g.subs.map((x) => row(esc(x.label), x.value, 'sub')).join('')).join('')
       + row('= Receita líquida', C.round(d.income - taxTotal), 'total');
     body += row(casa ? '− Gastos' : '− Despesas', C.round(d.out - taxTotal), 'total', true) + detail(costs);
@@ -405,7 +426,7 @@ function dreCard() {
     if (d.saved) body += row('− Guardado nas metas', d.saved);
     if (d.withdrawn || d.saved) body += row(casa ? '= Livre' : '= Ficou na empresa', d.left, `total ${d.left < 0 ? 'neg' : ''}`);
   }
-  body += empty('Conta o dinheiro que entrou e saiu. Compra no cartão vale no mês da compra. As porcentagens são sobre o que entrou.');
+  body += empty('Por competência: vale o mês do vencimento, pago ou não. Compra no cartão vale no mês da fatura. As porcentagens são sobre o que entra.');
   return card(`DRE · ${C.monthName(ym)} de ${ym.slice(0, 4)}`, body, 'dre');
 }
 
@@ -511,7 +532,7 @@ function draftForm() {
       + (d.kind === 'bill' ? catFields(d.cat, d.sub) : '')
       + field(d.kind === 'bill' ? 'Vencimento' : 'Data prevista', `<input type="date" name="date" required value="${d.date || ''}">`)
       + `<label class="check"><input type="checkbox" name="repeat" ${d.repeat ? 'checked' : ''}> Repete todo mês</label>`
-      + field('Ou quantas parcelas', `<input type="number" name="parcels" min="1" max="48" value="${d.parcels || 1}">`);
+      + field(d.kind === 'bill' ? 'Ou quantas parcelas (o valor acima é o de cada uma)' : 'Ou quantas parcelas', `<input type="number" name="parcels" min="1" max="120" value="${d.parcels || 1}">`);
   }
   return card(`${title} · ${esc(scopes()[ui.scope])}`, `<p class="muted">Confira antes de salvar.</p>
     <form data-form="draft">${fields}<div class="pair"><button class="main">Confirmar</button>${btn('cancel', 'Cancelar')}</div></form>`, 'confirm');
@@ -657,6 +678,8 @@ function listen() {
 const ACTS = {
   scope: (d) => { ui.scope = d.scope; if (ui.scope === 'mag' && ui.tab === 'metas') ui.tab = 'inicio'; reset(); show(); },
   tab: (d) => go(d.tab),
+  month: (d) => { ui.month += Number(d.step); render(); },
+  'all-dues': () => { ui.allDues = !ui.allDues; render(); },
   'dre-month': (d) => { ui.dreMonth = Math.min(0, ui.dreMonth + Number(d.step)); render(); },
   year: () => { ui.fullYear = !ui.fullYear; render(); },
   split: () => { ui.showSplit = !ui.showSplit; render(); },
@@ -738,7 +761,7 @@ const FORMS = {
     if (e.type !== 'gasto') return change((st) => A.editMovement(st, id, { value, date }), 'Corrigido.');
     const cat = f.get('cat');
     const sub = f.get('sub');
-    const data = { scope: e.scope, value, cat, sub, desc: f.get('desc').trim() || (sub !== 'Outros' ? sub : cat), date, card: f.has('card'), parcels: Number(f.get('parcels')), who: f.get('who') || e.who };
+    const data = { scope: e.scope, value, cat, sub, desc: f.get('desc').trim() || label(cat, sub), date, card: f.has('card'), parcels: Number(f.get('parcels')), who: f.get('who') || e.who };
     return change((st) => A.editExpense(st, id, data), 'Corrigido.');
   },
   draft(f) {
@@ -770,7 +793,7 @@ const FORMS = {
     } else if (d.kind === 'expense') {
       const cat = f.get('cat');
       const sub = f.get('sub');
-      const data = { scope, value, cat, sub, desc: f.get('desc').trim() || (sub !== 'Outros' ? sub : cat), date, card: f.has('card'), parcels: Number(f.get('parcels')), who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };
+      const data = { scope, value, cat, sub, desc: f.get('desc').trim() || label(cat, sub), date, card: f.has('card'), parcels: Number(f.get('parcels')), who: state.settings.people[f.has('who') ? Number(f.get('who')) : person] };
       ui.draft = null; ui.text = '';
       change((st) => A.addExpense(st, data), 'Gasto salvo.');
     } else {
@@ -822,7 +845,7 @@ function start() {
     $('#view').textContent = `Não consegui abrir os dados. Nada foi apagado. ${e.message}`;
     return;
   }
-  if (A.materialize(state, today())) S.save(state);
+  if ((R.session() ? A.materialize : A.tidy)(state, today())) S.save(state);
   applyRole();
 
   document.addEventListener('click', (e) => {
@@ -856,7 +879,7 @@ function start() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     state = S.load();
-    if (A.materialize(state, today())) S.save(state);
+    if ((R.session() ? A.materialize : A.tidy)(state, today())) S.save(state);
     if (!typing()) render();
     sync();
   });

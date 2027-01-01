@@ -34,7 +34,7 @@ export function addDue(st, kind, { scope, name, value, due, repeat, parcels = 1,
     materialize(st, today);
     return;
   }
-  const n = Math.max(1, Math.min(48, Math.trunc(parcels) || 1));
+  const n = Math.max(1, Math.min(120, Math.trunc(parcels) || 1));
   const group = uid();
   for (let i = 0; i < n; i++) {
     const d = i === 0 ? due : dayInMonth(addMonths(monthOf(due), i), Number(due.slice(8, 10)));
@@ -55,6 +55,27 @@ export function materialize(st, today) {
     }
   });
   return changed;
+}
+
+/**
+ * Gasto (fora do cartão) ou entrada com data no futuro ainda não aconteceu:
+ * vira conta a pagar ou valor a receber, e não mexe no saldo até ser confirmado.
+ * O identificador é fixo para os dois celulares chegarem ao mesmo resultado.
+ */
+export function postpone(st, today) {
+  const future = st.entries.filter((e) => e.date > today && ((e.type === 'gasto' && !e.card) || (e.type === 'entrada' && !e.pair)));
+  future.forEach((e) => {
+    const list = e.type === 'gasto' ? st.bills : st.receipts;
+    list.push({ id: `ag-${e.id}`, scope: e.scope, name: e.desc, value: e.value, ...kindOf(e), due: e.date, paidOn: null });
+  });
+  if (future.length) st.entries = st.entries.filter((e) => !future.includes(e));
+  return future.length > 0;
+}
+
+/** Arrumação ao abrir o app: cria os próximos meses e guarda o que é do futuro. */
+export function tidy(st, today) {
+  const moved = postpone(st, today);
+  return materialize(st, today) || moved;
 }
 
 /** Para de repetir: apaga os meses futuros em aberto. */

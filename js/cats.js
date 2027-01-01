@@ -4,16 +4,21 @@
 export const TREE = {
   casa: {
     'Moradia': ['Aluguel', 'Condomínio', 'Energia', 'Água', 'Internet', 'Telefone', 'Gás', 'IPTU', 'Diarista', 'Manutenção e reforma', 'Móveis e eletrodomésticos', 'Outros'],
-    'Mercado': ['Compras do mês', 'Padaria', 'Açougue', 'Feira e hortifruti', 'Bebidas', 'Limpeza e higiene', 'Outros'],
+    'Mercado': ['Compras do mês', 'Padaria', 'Açougue', 'Feira e hortifruti', 'Frios e laticínios', 'Bebidas', 'Limpeza e higiene', 'Outros'],
     'Combustível': ['Gasolina', 'Etanol', 'Diesel', 'GNV', 'Outros'],
-    'Transporte': ['Aplicativo e táxi', 'Ônibus e metrô', 'Estacionamento', 'Pedágio', 'Oficina', 'Lavagem', 'Seguro e IPVA', 'Prestação do veículo', 'Outros'],
+    'Moto': ['Parcela', 'Manutenção e peças', 'Seguro e documentos', 'Equipamentos', 'Lavagem', 'Outros'],
+    'Carro': ['Parcela', 'Manutenção e peças', 'Seguro e documentos', 'Lavagem', 'Outros'],
+    'Transporte': ['Aplicativo e táxi', 'Ônibus e metrô', 'Estacionamento', 'Pedágio', 'Oficina', 'Lavagem', 'Outros'],
     'Alimentação fora': ['Restaurante', 'Lanche', 'Delivery', 'Café', 'Outros'],
     'Saúde': ['Consulta', 'Exames', 'Dentista', 'Plano de saúde', 'Terapia', 'Outros'],
     'Farmácia': ['Remédios', 'Outros'],
     'Cuidados pessoais': ['Salão e barbearia', 'Cosméticos', 'Academia', 'Outros'],
     'Vestuário': ['Roupas', 'Calçados', 'Acessórios', 'Outros'],
     'Educação': ['Escola', 'Faculdade', 'Cursos', 'Livros e material', 'Outros'],
-    'Lazer': ['Cinema e shows', 'Passeios', 'Viagem', 'Assinaturas', 'Presentes', 'Outros'],
+    'Lazer': ['Cinema e shows', 'Passeios', 'Bar e saídas', 'Viagem', 'Assinaturas', 'Presentes', 'Outros'],
+    'Compras': ['Compras online', 'Celular e acessórios', 'Eletrônicos', 'Utensílios e decoração', 'Outros'],
+    'Família': ['Ajuda a parentes', 'Festas e comemorações', 'Outros'],
+    'Seguros': ['Vida', 'Residencial', 'Outros'],
     'Filhos': ['Enxoval e fraldas', 'Brinquedos', 'Outros'],
     'Pets': ['Ração', 'Veterinário', 'Banho e tosa', 'Outros'],
     'Impostos e taxas': ['Impostos', 'Tarifas bancárias', 'Juros e multas', 'Cartório', 'Outros'],
@@ -43,6 +48,24 @@ const office = (sub) => [['Moradia', sub], ['Escritório', sub]];
 // A primeira regra que combina vence, por isso as mais específicas vêm antes.
 // Cada regra: [palavras, destino na Casa, destino na empresa]; null = não vale naquele lado.
 const RULES = [
+  [/(parcela|prestacao|financiamento|consorcio) (d[ao] |de )?(minha |nossa )?moto\b/, ['Moto', 'Parcela'], ['Financeiro', 'Empréstimos']],
+  [/(parcela|prestacao|financiamento|consorcio) (d[eo] )?(meu |nosso )?carro\b/, ['Carro', 'Parcela'], ['Financeiro', 'Empréstimos']],
+  [/capacete|(jaqueta|luva|bota) de moto/, ['Moto', 'Equipamentos'], null],
+  [/(seguro|ipva|licenciamento|documento|emplacamento|multa).*\bmoto\b|\bmoto\b.*(seguro|ipva|licenciamento|documento)/, ['Moto', 'Seguro e documentos'], null],
+  [/(seguro|ipva|licenciamento|documento|emplacamento|multa).*\bcarro\b|\bcarro\b.*(seguro|ipva|licenciamento|documento)|\bipva\b|licenciamento/, ['Carro', 'Seguro e documentos'], ['Impostos', 'Outros impostos']],
+  [/(oficina|mecanico|pneu|oleo|revisao|conserto|manutencao|\bpecas?\b|relacao|corrente|freio|bateria).*\bmoto\b|\bmoto\b.*(oficina|mecanico|pneu|oleo|revisao|conserto|manutencao|\bpecas?\b|freio|bateria)/, ['Moto', 'Manutenção e peças'], null],
+  [/(oficina|mecanico|pneu|oleo|revisao|conserto|manutencao|\bpecas?\b|freio|bateria).*\bcarro\b|\bcarro\b.*(oficina|mecanico|pneu|oleo|revisao|conserto|manutencao|\bpecas?\b|freio|bateria)/, ['Carro', 'Manutenção e peças'], null],
+  [/lava.*\bmoto\b|\bmoto\b.*lava/, ['Moto', 'Lavagem'], null],
+  [/lava.*\bcarro\b|\bcarro\b.*lava/, ['Carro', 'Lavagem'], null],
+  [/seguro de vida/, ['Seguros', 'Vida'], ['Pessoal', 'Benefícios']],
+  [/seguro (residencial|da casa)/, ['Seguros', 'Residencial'], ['Escritório', 'Outros']],
+  [/ajud(a|ar|ei|amos) (a |pra |para )?(minha |meu |nossa |nosso )?(mae|pai|sogr|irma)/, ['Família', 'Ajuda a parentes'], null],
+  [/shopee|mercado livre|\bamazon\b(?! prime)|aliexpress|\bshein\b/, ['Compras', 'Compras online'], ['Escritório', 'Material de escritório']],
+  [/celular novo|aparelho celular|capinha|carregador|fone de ouvido/, ['Compras', 'Celular e acessórios'], ['Sistemas', 'Equipamentos']],
+  [/videogame|eletronico/, ['Compras', 'Eletrônicos'], ['Sistemas', 'Equipamentos']],
+  [/utensilio|panela|decoracao|cortina|toalha|lencol/, ['Compras', 'Utensílios e decoração'], ['Escritório', 'Móveis']],
+  [/\bbar\b|balada|happy hour/, ['Lazer', 'Bar e saídas'], null],
+  [/queijo|\bleite\b|iogurte|\bfrios\b/, ['Mercado', 'Frios e laticínios'], ['Mercado', 'Copa e limpeza']],
   [/plano de saude|convenio/, ['Saúde', 'Plano de saúde'], ['Pessoal', 'Benefícios']],
   [/\bgru\b|\binpi\b/, ['Impostos e taxas', 'Outros'], ['Taxas e órgãos', 'GRU do INPI']],
   [/cartorio/, ['Impostos e taxas', 'Cartório'], ['Taxas e órgãos', 'Cartório']],
@@ -53,8 +76,6 @@ const RULES = [
   [/\biss\b/, ['Impostos e taxas', 'Impostos'], ['Impostos', 'ISS']],
   [/\binss\b|\bfgts\b/, ['Impostos e taxas', 'Impostos'], ['Impostos', 'INSS e FGTS']],
   [/\biptu\b/, ['Moradia', 'IPTU'], ['Impostos', 'Outros impostos']],
-  [/\bipva\b|seguro (do|da) (carro|moto)|licenciamento/, ['Transporte', 'Seguro e IPVA'], ['Impostos', 'Outros impostos']],
-  [/(parcela|prestacao|financiamento) (do|da) (carro|moto)/, ['Transporte', 'Prestação do veículo'], ['Financeiro', 'Empréstimos']],
   [/racao/, ['Pets', 'Ração'], null],
   [/veterinari/, ['Pets', 'Veterinário'], null],
   [/banho e tosa/, ['Pets', 'Banho e tosa'], null],
@@ -131,7 +152,11 @@ const RULES = [
   [/cinema|\bshows?\b|teatro|ingresso/, ['Lazer', 'Cinema e shows'], null],
   [/viagem|hotel|pousada|passagem|hospedagem/, ['Lazer', 'Viagem'], null],
   [/passeio|parque|\bclube\b/, ['Lazer', 'Passeios'], null],
-  [/presente/, ['Lazer', 'Presentes'], ['Marketing', 'Brindes']]
+  [/presente/, ['Lazer', 'Presentes'], ['Marketing', 'Brindes']],
+  [/aniversario|casamento|\bfesta\b/, ['Família', 'Festas e comemorações'], null],
+  // Só "moto" ou "carro", sem dizer o que foi: fica por último.
+  [/\bmoto(cicleta)?\b/, ['Moto', 'Outros'], ['Transporte', 'Outros']],
+  [/\bcarro\b/, ['Carro', 'Outros'], ['Transporte', 'Outros']]
 ];
 
 const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -145,3 +170,12 @@ export function classify(text, scope = 'casa') {
 }
 
 export const rules = RULES;
+
+/** Nome curto para um lançamento sem descrição: "Parcela da moto", "Internet", "Mercado". */
+export function label(cat, sub) {
+  if (cat === 'Moto' || cat === 'Carro') {
+    const of = cat === 'Moto' ? 'da moto' : 'do carro';
+    return !sub || sub === 'Outros' ? cat : `${sub} ${of}`;
+  }
+  return sub && sub !== 'Outros' ? sub : cat;
+}
