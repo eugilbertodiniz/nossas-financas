@@ -3,7 +3,7 @@ import { plain } from './parse.js';
 
 export const TOPICS = [
   { q: 'Como falar ou escrever um lançamento?', keys: ['voz', 'falar', 'microfone', 'comando', 'lancar', 'anotar', 'gasto', 'frase'],
-    steps: ['Toque no botão "Falar" (no Início ou em Lançar) e diga a frase.', 'O app mostra o que entendeu. Confira e toque em "Confirmar".', 'Se a voz falhar, escreva no campo "Frase" e toque em "Entender".'],
+    steps: ['Toque na bolinha amarela com o microfone, no canto de baixo à direita, e diga a frase.', 'O app mostra o que entendeu. Confira e toque em "Confirmar".', 'Se a voz falhar, escreva no campo "Frase" e toque em "Entender".'],
     say: ['Gastei 85 reais no mercado', 'Gastei 300 no cartão em 3 vezes', 'Conta de luz de 200 reais vence dia 10', 'Tenho a receber 2 mil do cliente Silva dia 20', 'Paguei a conta de luz', 'Recebemos 3 mil de salário', 'Vamos receber 2 mil dia 20/1', 'Meta de 150 reais por mês para o filho', 'Guardei 200 para a viagem', 'Meu saldo é 3 mil', 'Apagar o último lançamento'] },
   { q: 'Como corrigir um lançamento errado?', keys: ['corrigir', 'errado', 'errei', 'editar', 'arrumar', 'mudar', 'alterar', 'trocar'],
     steps: ['Toque na aba "Histórico".', 'Ache o lançamento e toque em "Corrigir ou excluir".', 'Mude o que estiver errado e toque em "Salvar correção".', 'Para uma conta ainda não paga, faça o mesmo na aba "Contas".'] },

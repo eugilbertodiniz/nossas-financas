@@ -1,6 +1,6 @@
 :root { --ink: #16201C; --soft: #4C5752; --bg: #F3F4F1; --brand: #0F5C4A; --her: #6D28D9; }
 * { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 480px; padding: 16px 16px 48px; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 480px; padding: 16px 16px 112px; background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
 h1 { margin: 0; font-size: 22px; }
 h2 { margin: 0; font-size: 16px; }
 p { margin: 0; }
@@ -9,9 +9,12 @@ header h2 { font-size: 14px; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 14px; border: 2px solid var(--brand); border-radius: 12px; background: #fff; color: var(--brand); font: 700 15px system-ui, sans-serif; text-decoration: none; cursor: pointer; }
 button[aria-pressed="true"], button.primary, button.main { background: var(--brand); color: #fff; }
 button.link { min-height: 40px; padding: 0 4px; border: 0; background: none; text-decoration: underline; }
-button.mic { width: 100%; min-height: 60px; font-size: 19px; background: #FFCC00; border-color: #E0AC00; color: #16201C; }
-body.listening button.mic { background: #B42318; border-color: #B42318; color: #fff; }
-body.listening button.mic::after { content: " · ouvindo…"; }
+/* Microfone sempre à mão, no canto de baixo à direita. */
+button.mic { position: fixed; z-index: 10; right: max(16px, calc(50% - 224px)); bottom: calc(16px + env(safe-area-inset-bottom)); width: 68px; height: 68px; padding: 0; border-radius: 50%; background: #FFCC00; border-color: #E0AC00; color: #16201C; box-shadow: 0 4px 14px rgba(0, 0, 0, .3); }
+button.mic[hidden] { display: none; }
+body.listening button.mic { background: #B42318; border-color: #B42318; color: #fff; animation: pulse 1s ease-in-out infinite alternate; }
+body.listening button.mic::before { content: "ouvindo…"; position: absolute; right: 76px; padding: 6px 10px; border-radius: 10px; background: #B42318; white-space: nowrap; }
+@keyframes pulse { to { transform: scale(1.1); } }
 button.alert { justify-content: flex-start; text-align: left; border-color: #B42318; background: #FEF3F2; color: #912018; }
 button.alert.warn { border-color: #B93815; background: #FFF6ED; color: #7A2710; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

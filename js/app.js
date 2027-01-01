@@ -126,7 +126,6 @@ const HOUSE = `<svg class="couple" viewBox="0 0 360 180" role="img" aria-label="
 <path d="M115 56C104 48 103 37 109 36Q113 35 115 40Q117 35 121 36C127 37 126 48 115 56Z" fill="#E5484D"/></svg>`;
 
 const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-const micButton = () => btn('listen', 'Falar', 'aria-label="Falar um lançamento"', 'primary mic');
 
 function dueRow(item, kind, actions) {
   const label = kind === 'receipt' ? 'Previsto para' : 'Vence';
@@ -161,7 +160,6 @@ function viewHome() {
   html += monthCard();
   html += `<section class="hero ${a.total < 0 ? 'bad' : ''}"><div>${label}</div><div class="big">${C.brl(a.total)}</div>
     <div>${a.total < 0 ? 'Vamos segurar os gastos e rever as contas juntos.' : `Cerca de ${C.brl(a.perDay)} por dia.`}</div></section>`;
-  if (!readOnly()) html += micButton();
   if (overdue) html += btn('tab', overdue === 1 ? '1 conta vencida. Toque para ver.' : `${overdue} contas vencidas. Toque para ver.`, 'data-tab="contas"', 'alert');
   const due = C.openReceipts(state, ui.scope).filter((r) => r.due === today()).reduce((t, r) => t + r.value, 0);
   if (due && !readOnly()) html += btn('tab', `Hoje: ${C.brl(due)} a receber. Caiu? Toque para confirmar.`, 'data-tab="contas"', 'alert warn');
@@ -297,7 +295,7 @@ function viewGoals() {
 function viewAdd() {
   if (readOnly()) return card('', empty('Na empresa você consulta. Os lançamentos são feitos na Casa.'));
   let html = ui.draft ? draftForm() : card('Fale ou escreva', `
-    ${micButton()}
+    <p class="muted">Toque na bolinha amarela com o microfone, ou escreva abaixo.</p>
     <label for="phrase">Frase</label>
     <textarea id="phrase" rows="3" placeholder="Gastei 85 reais no mercado">${esc(ui.text)}</textarea>
     ${btn('understand', 'Entender', '', 'primary')}
@@ -354,7 +352,7 @@ function viewHelp() {
   const topic = (t, open) => `<details ${open ? 'open' : ''}><summary>${t.q}</summary><ol>${t.steps.map((x) => `<li>${x}</li>`).join('')}</ol>
     ${t.say ? `<p><b>Exemplos do que dizer:</b></p><ul>${t.say.map((x) => `<li>"${x}"</li>`).join('')}</ul>` : ''}</details>`;
   let html = card('Como podemos ajudar?', `<form data-form="ask"><label>Sua pergunta<input name="q" value="${esc(ui.question)}" placeholder="Como excluir um lançamento?"></label><button class="main">Perguntar</button></form>
-    ${micButton()}<p class="muted">Fale começando com "como" ou "onde".</p>`);
+    <p class="muted">Ou toque no microfone e fale começando com "como" ou "onde".</p>`);
   if (ui.question) html += card('Resposta', found.length ? found.map((t, i) => topic(t, i === 0)).join('') : empty('Não achei essa resposta. Veja os assuntos abaixo ou pergunte de outro jeito.'));
   return html + card('Todos os assuntos', TOPICS.map((t) => topic(t)).join(''));
 }
@@ -570,6 +568,8 @@ function viewSettings() {
 
 function render() {
   paintSync();
+  // Na empresa, quem só consulta não lança; na Ajuda o microfone serve para perguntar.
+  $('#mic').hidden = readOnly() && ui.tab !== 'ajuda';
   const tabs = [['inicio', 'Início'], ['lancar', 'Lançar'], ['contas', 'Contas'], ...(ui.scope === 'casa' ? [['metas', 'Metas']] : []), ['graficos', 'Gráficos'], ['historico', 'Histórico'], ['ajustes', 'Ajustes'], ['ajuda', 'Ajuda']];
   $('#scopes').innerHTML = Object.entries(scopes()).map(([k, v]) => btn('scope', esc(v), `data-scope="${k}" aria-pressed="${ui.scope === k}"`)).join('');
   $('#tabs').innerHTML = tabs.map(([k, v]) => btn('tab', v, `data-tab="${k}" aria-pressed="${ui.tab === k}"`)).join('');
